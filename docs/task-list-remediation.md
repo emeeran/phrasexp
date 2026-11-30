@@ -208,8 +208,8 @@ Data-loss and freeze bugs only. Nothing structural.
 
 ### Phase 5 — Test debt
 
-- [ ] AHK importer test suite (`commands.rs:1335`) (S)
-- [ ] Remove the duplicate `describe("argPromptFor")`
+- [x] AHK importer test suite (`commands.rs:1335`) (S)
+- [x] Remove the duplicate `describe("argPromptFor")`
   (`desktop/src/lib/aiArgs.test.ts:58`) (XS)
 - [ ] Add `@testing-library/svelte` and component tests for `Popup.svelte` (mode
   switching, Esc paths), `PopupAiResult`, `PhraseEditor` (folder change sends

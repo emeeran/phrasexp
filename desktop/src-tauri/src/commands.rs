@@ -1441,22 +1441,38 @@ pub fn import_ahk(
     let folder_id = resolve_folder(&state, folder_id)?;
 
     let mut count = 0u32;
-    for line in ahk_text.lines() {
+    for (abbr, replacement) in parse_ahk(&ahk_text) {
+        count += create_import_phrase(&state, &folder_id, &abbr, &replacement, None)?;
+    }
+    after_library_change(&state, None, false);
+    Ok(count)
+}
+
+/// Parse AutoHotkey hotstrings: `::trigger::replacement` and the options form
+/// `:*?C:trigger::replacement` (options are accepted and ignored — the old parser
+/// skipped such lines entirely). Skips directives (`#`), comments (`;`), blank lines,
+/// exclusion hotstrings with no replacement, and multi-line `::x::` + `(...)` blocks.
+/// Inline comments (` ;` after two spaces, AHK's rule) are stripped.
+fn parse_ahk(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
         let line = line.trim();
-        // Skip directives, comments, blank lines.
         if line.starts_with('#') || line.starts_with(';') || line.is_empty() {
             continue;
         }
-        // Match ::trigger::replacement
-        let Some(rest) = line.strip_prefix("::") else {
+        // `:options:` prefix → strip up to the second colon.
+        let Some(rest) = line.strip_prefix(':') else {
             continue;
         };
+        let Some(opt_end) = rest.find(':') else {
+            continue;
+        };
+        let rest = &rest[opt_end + 1..];
         let Some(idx) = rest.find("::") else {
             continue;
         };
         let abbr = rest[..idx].trim();
         let replacement_raw = &rest[idx + 2..];
-        // Strip inline AHK comments (double-space + semicolon).
         let replacement = replacement_raw
             .split("  ;")
             .next()
@@ -1465,10 +1481,9 @@ pub fn import_ahk(
         if abbr.is_empty() || replacement.is_empty() {
             continue;
         }
-        count += create_import_phrase(&state, &folder_id, abbr, replacement, None)?;
+        out.push((abbr.to_string(), replacement.to_string()));
     }
-    after_library_change(&state, None, false);
-    Ok(count)
+    out
 }
 
 /// Import from an aText backup (.atext). Best-effort: the format embeds binary framing
@@ -2348,6 +2363,35 @@ fn apply_update(existing: Phrase, u: PhraseUpdate) -> DomainResult<Phrase> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ahk_parser_handles_plain_options_comments_and_skips() {
+        let src = "\
+#SingleInstance Force
+; a comment
+::btw::by the way
+:*:sig::Best regards,  ; trailing comment
+:*?C:Ty::Thank you
+::exclude::
+::empty::   
+::spaced :: kept as written
+not a hotstring
+::multi::
+(
+line two
+)
+";
+        let got = parse_ahk(src);
+        assert_eq!(
+            got,
+            vec![
+                ("btw".to_string(), "by the way".to_string()),
+                ("sig".to_string(), "Best regards,".to_string()),
+                ("Ty".to_string(), "Thank you".to_string()),
+                ("spaced".to_string(), "kept as written".to_string()),
+            ]
+        );
+    }
 
     #[test]
     fn stored_image_path_rejects_traversal_and_non_png() {

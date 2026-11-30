@@ -86,7 +86,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - [x] `commands.rs:55` (+ :754) — `let _ = rebuild_index(...)`: a failed rebuild leaves a
   stale abbreviation index after a "successful" save — phrases silently stop triggering.
   At minimum `debug_log` it. *(observability)*
-- [ ] `commands.rs:1117-1230` — the AutoHotkey import parser has zero tests (all four other
+- [x] `commands.rs:1117-1230` — the AutoHotkey import parser has zero tests (all four other
   import formats have dedicated suites). *(testing)*
 - [x] `.github/workflows/release.yml` — the tag-driven release path runs no tests at all
   (tags don't trigger ci.yml); a tag cut on a broken main ships installers. *(testing)*
@@ -126,7 +126,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   `@testing-library/svelte`.
 - **FIXED** — `sync.rs:48-78` tests — LWW tie (equal timestamps) and remote-tombstone-meets-tombstone
   behavior unasserted; `sync_now` roundtrip untested.
-- `desktop/src/lib/aiArgs.test.ts:58-69` — duplicate `describe("argPromptFor")` block;
+- **FIXED** — `desktop/src/lib/aiArgs.test.ts:58-69` — duplicate `describe("argPromptFor")` block;
   delete it.
 - **FIXED** — `lib.rs:191-264` — selection-AI capture clears the clipboard and restores on only one
   error path.

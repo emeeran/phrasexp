@@ -54,16 +54,3 @@ describe("argPromptFor", () => {
     expect(p.chips).toBeUndefined();
   });
 });
-
-describe("argPromptFor", () => {
-  it("has curated copy for known tokens", () => {
-    expect(argPromptFor("language").label).toBe("translate to");
-    expect(argPromptFor("length").placeholder).toContain("30 words");
-  });
-
-  it("falls back to a generic ask for unknown tokens", () => {
-    const p = argPromptFor("audience");
-    expect(p.label).toBe("audience");
-    expect(p.placeholder).toBe("value for {audience}…");
-  });
-});
