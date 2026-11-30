@@ -397,6 +397,9 @@ pub(super) fn retype_delimiter(inj: &Arc<dyn Injector>, delim: Delim) {
     crate::triggers::inject::log_if_err(r, "retype delimiter");
 }
 
+/// Longest `quiet_clear` may hold the suppression flag after an injection.
+const QUIET_CLEAR_MAX: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// Wait for injected echoes to quiesce, then clear the suppression flag
 /// (shared tail of the delayed-mode injection workers). Sleeps on the shared
 /// echo condvar instead of polling the clock: the listener pings after every
@@ -409,6 +412,10 @@ pub(super) fn quiet_clear(
     last_echo: &Arc<Mutex<Option<std::time::Instant>>>,
 ) {
     let quiet_gap = std::time::Duration::from_millis(60);
+    // Hard cap on the whole wait. rdev can't tell our echoes from real keys, so a user
+    // who keeps typing refreshes the echo stamp forever — phase 2 used to never end,
+    // and every key was swallowed while the flag stayed up.
+    let hard_deadline = std::time::Instant::now() + QUIET_CLEAR_MAX;
     let mut guard = last_echo.lock().unwrap_or_else(|e| e.into_inner());
     *guard = None;
     // Phase 1 — wait for the first echo, bounded (an expansion can produce none).
@@ -423,14 +430,20 @@ pub(super) fn quiet_clear(
             .unwrap_or_else(|e| e.into_inner());
         guard = g;
     }
-    // Phase 2 — wait out the quiet gap after the last echo.
+    // Phase 2 — wait out the quiet gap after the last echo, never past the hard cap.
     loop {
         let elapsed_since_echo = guard.map(|t| t.elapsed()).unwrap_or_default();
         if guard.is_none() || elapsed_since_echo >= quiet_gap {
             break;
         }
+        let now = std::time::Instant::now();
+        if now >= hard_deadline {
+            crate::debug_log("quiet_clear: echoes never quiesced; releasing at the hard cap");
+            break;
+        }
+        let wait = (quiet_gap - elapsed_since_echo).min(hard_deadline - now);
         let (g, _t) = crate::triggers::inject::ECHO_CV
-            .wait_timeout(guard, quiet_gap - elapsed_since_echo)
+            .wait_timeout(guard, wait)
             .unwrap_or_else(|e| e.into_inner());
         guard = g;
     }
@@ -441,6 +454,28 @@ pub(super) fn quiet_clear(
 mod tests {
     use super::*;
     use crate::triggers::autotext::index::phrase;
+
+    #[test]
+    fn quiet_clear_releases_at_the_hard_cap_under_endless_echoes() {
+        let flag = Arc::new(AtomicBool::new(true));
+        let le = Arc::new(Mutex::new(None));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (l2, s2) = (Arc::clone(&le), Arc::clone(&stop));
+        let pinger = std::thread::spawn(move || {
+            while !s2.load(Ordering::SeqCst) {
+                *l2.lock().unwrap() = Some(std::time::Instant::now());
+                crate::triggers::inject::notify_echo();
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+        });
+        let start = std::time::Instant::now();
+        quiet_clear(&flag, &le);
+        let took = start.elapsed();
+        stop.store(true, Ordering::SeqCst);
+        pinger.join().unwrap();
+        assert!(!flag.load(Ordering::SeqCst));
+        assert!(took < QUIET_CLEAR_MAX + std::time::Duration::from_millis(400), "took {took:?}");
+    }
 
     #[test]
     fn suppression_guard_releases_the_flag_on_panic_and_normal_exit() {

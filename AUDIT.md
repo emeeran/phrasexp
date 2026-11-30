@@ -69,7 +69,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - [ ] `triggers/autotext/listen.rs:582-614` — stale-correction undo: pressing Left arrow
   long after a silent correction backspaces over whatever text now sits at the caret. Add a
   recency/keystroke-staleness bound. *(correctness)*
-- [ ] `triggers/autotext/expand.rs:393-422` + `listen.rs:478-486` — echo-suppression drops
+- [x] `triggers/autotext/expand.rs:393-422` + `listen.rs:478-486` — echo-suppression drops
   ALL key events while `inj_flag` is set, and *user* keystrokes refresh the echo timer, so
   typing during/after an expansion can be swallowed indefinitely. *(correctness)*
 - [ ] Listener threads have no `catch_unwind` (~20 spawn sites); one panic in the evdev

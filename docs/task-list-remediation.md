@@ -120,7 +120,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **2.2** *(superseded by 2.1 — `has_ai` removed)* If 2.1 slips: add `Phrase::may_block()` that recurses through Nested
   with a cycle guard and covers Shell, Cite and File (`triggers/autotext/expand.rs:32-36`)
   (S). *Otherwise close this as superseded by 2.1.*
-- [ ] **2.5** `quiet_clear`: put a hard 1.5 s overall deadline on it, and count
+- [x] **2.5** *(hard cap done; event counting not feasible — rdev can't tell echoes from real keys)* `quiet_clear`: put a hard 1.5 s overall deadline on it, and count
   expected synthetic events so real keys pass through once the count is reached
   (`triggers/autotext/expand.rs:454-463`, `triggers/autotext/listen.rs:478-489`) (M).
   *Test:* echoes that never stop still release within 1.5 s.
