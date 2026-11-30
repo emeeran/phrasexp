@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1 — 2026-11-30
+
+Packaging release: a clean Linux `.deb` build of 1.12.0. No code changes.
+
 ## 1.12.0 — 2026-11-30
 
 ### Added
