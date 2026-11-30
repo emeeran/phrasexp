@@ -606,6 +606,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            let _ = commands::APP_HANDLE.set(app.handle().clone());
             // Diagnostic: what each webview actually loaded. A popup stuck on an error
             // page ("Could not connect to localhost") shows up here immediately.
             use tauri::Manager;
@@ -848,8 +849,9 @@ pub fn run() {
                 let db = app.state::<AppState>().db.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(3));
-                    if let Err(e) = crate::sync::sync_now(&db) {
-                        crate::debug_log(&format!("startup sync: {e}"));
+                    match crate::sync::sync_now(&db) {
+                        Ok(report) => commands::refresh_after_sync(&report),
+                        Err(e) => crate::debug_log(&format!("startup sync: {e}")),
                     }
                 });
             }

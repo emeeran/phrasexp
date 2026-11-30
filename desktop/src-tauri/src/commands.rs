@@ -801,10 +801,12 @@ pub struct SyncStatus {
 /// Pull + push against the configured sync folder, then rebuild the trigger index
 /// (imported/updated phrases must start firing immediately).
 #[tauri::command]
-pub fn sync_now(state: State<'_, AppState>) -> Result<crate::sync::SyncReport, ApiError> {
+pub fn sync_now(
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<crate::sync::SyncReport, ApiError> {
     let report = crate::sync::sync_now(&state.db)?;
-    let _ = crate::triggers::rebuild_index(&state.db, &state.abbrev_index);
-    state.refresh_app_poll_needed();
+    after_library_change(&state, Some(&app), false);
     Ok(report)
 }
 
@@ -863,6 +865,24 @@ static SYNC_WORKER_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::A
 /// Best-effort sync after a library mutation: never blocks the command, never
 /// surfaces errors (a failed auto-sync just means the file is one beat behind;
 /// Settings → Data → "Sync now" forces it).
+/// App handle for background work that must refresh live state (index, webviews,
+/// hotkeys) after it changes the library. Set once in `setup`.
+pub static APP_HANDLE: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+/// After a background sync: if it changed the library, rebuild the abbreviation index
+/// and notify webviews, exactly like a local edit (but without scheduling another sync).
+/// Previously only the manual command did this, so tombstones and pulled phrases from
+/// auto/startup sync never reached the live index until some local edit.
+pub fn refresh_after_sync(report: &crate::sync::SyncReport) {
+    if report.imported + report.updated + report.deleted == 0 {
+        return;
+    }
+    if let Some(app) = APP_HANDLE.get() {
+        let state = app.state::<AppState>();
+        after_library_change(&state, Some(app), false);
+    }
+}
+
 fn spawn_sync(db: std::sync::Arc<crate::db::Db>) {
     use std::sync::atomic::Ordering;
     SYNC_REQUESTED.store(true, Ordering::Relaxed);
@@ -875,8 +895,9 @@ fn spawn_sync(db: std::sync::Arc<crate::db::Db>) {
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_secs(2));
         if SYNC_REQUESTED.swap(false, Ordering::Relaxed) {
-            if let Err(e) = crate::sync::sync_now(&db) {
-                crate::debug_log(&format!("auto sync: {e}"));
+            match crate::sync::sync_now(&db) {
+                Ok(report) => refresh_after_sync(&report),
+                Err(e) => crate::debug_log(&format!("auto sync: {e}")),
             }
             continue;
         }

@@ -46,7 +46,7 @@ Data-loss and freeze bugs only. Nothing structural.
   `desktop/src/lib/components/settings/DataPanel.svelte:149`) (S).
   *Test:* change the passphrase → the next sync succeeds and the file decrypts with
   the new one.
-- [ ] **1.17** Every sync path (manual, auto, startup) calls `after_library_change`
+- [x] **1.17** Every sync path (manual, auto, startup) calls `after_library_change`
   when the report shows changes (`commands.rs:874`, `lib.rs:842`) (XS).
   *Test:* applying a remote tombstone removes the abbreviation from the index.
 - [ ] **2.3** Shell macro drains stdout on a reader thread while waiting, with the
