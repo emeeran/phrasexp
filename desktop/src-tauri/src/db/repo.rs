@@ -679,13 +679,21 @@ impl Db {
                     phrase.id
                 )));
             }
+            if !row_exists(&conn, "SELECT 1 FROM folders WHERE id = ?1", &phrase.folder_id)? {
+                return Err(DomainError::NotFound(format!(
+                    "folder {} not found",
+                    phrase.folder_id
+                )));
+            }
         }
         self.snapshot_current(&phrase.id)?;
         let (body_json, triggers_json, tags_json) = self.encode_phrase_row(phrase)?;
+        let now = now_iso();
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "UPDATE phrases SET name=?1, abbreviation=?2, content_type=?3, body_json=?4, \
-             triggers_json=?5, sensitive=?6, app_scope=?7, case_mode=?8, updated_at=?9, tags=?10 WHERE id=?11",
+             triggers_json=?5, sensitive=?6, app_scope=?7, case_mode=?8, updated_at=?9, tags=?10, \
+             folder_id=?12 WHERE id=?11",
             params![
                 phrase.name,
                 phrase.abbreviation,
@@ -695,13 +703,16 @@ impl Db {
                 phrase.sensitive as i64,
                 phrase.app_scope,
                 case_mode_str(phrase.case_mode),
-                now_iso(),
+                now,
                 tags_json,
                 phrase.id,
+                phrase.folder_id,
             ],
         )
         .map_err(db_err)?;
-        Ok(phrase.clone())
+        let mut saved = phrase.clone();
+        saved.updated_at = now;
+        Ok(saved)
     }
 
     pub fn soft_delete_phrase(&self, id: &str) -> DomainResult<Option<Phrase>> {
@@ -1878,6 +1889,24 @@ mod tests {
             key: None,
         };
         assert!(db.resolve(&trig).unwrap().is_none());
+    }
+
+    #[test]
+    fn update_phrase_persists_folder_move_and_returns_written_stamp() {
+        let db = db();
+        let f1 = new_folder(&db, "Inbox");
+        let f2 = new_folder(&db, "Work");
+        let mut p = new_phrase(&db, &f1.id, "A", vec![Segment::Text { text: "x".into() }]);
+        let before = p.updated_at.clone();
+        p.folder_id = f2.id.clone();
+        let saved = db.update_phrase(&p).unwrap();
+        let stored = db.get_phrase(&p.id).unwrap().unwrap();
+        assert_eq!(stored.folder_id, f2.id, "folder move must be persisted");
+        assert_eq!(saved.updated_at, stored.updated_at, "returned stamp = stored stamp");
+        assert!(saved.updated_at > before);
+
+        p.folder_id = "no-such-folder".into();
+        assert!(matches!(db.update_phrase(&p), Err(DomainError::NotFound(_))));
     }
 
     #[test]

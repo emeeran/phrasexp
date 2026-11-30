@@ -21,11 +21,11 @@ Paths are relative to `desktop/src-tauri/src/` unless noted.
 
 Data-loss and freeze bugs only. Nothing structural.
 
-- [ ] **0.1** `release.yml`: run check, vitest, clippy and `cargo test` before the
+- [x] **0.1** `release.yml`: run check, vitest, clippy and `cargo test` before the
   bundle step. Simplest route: make `ci.yml` reusable (`workflow_call`) and add
   `needs:` (XS).
   *Done when:* a tag on a red commit fails before building.
-- [ ] **1.1** `update_phrase` SQL writes `folder_id` (`db/repo.rs:686`); validate that
+- [x] **1.1** `update_phrase` SQL writes `folder_id` (`db/repo.rs:686`); validate that
   the target folder exists (XS).
   *Test:* update with a new folder, then `get_phrase` returns the new folder.
 - [ ] **1.3** `delete_folder` with only deleted phrases inside: in one transaction,
@@ -77,7 +77,7 @@ Data-loss and freeze bugs only. Nothing structural.
 
 ### Phase 1 — Data integrity (remaining)
 
-- [ ] **1.2** `update_phrase` returns the `updated_at` it actually wrote
+- [x] **1.2** `update_phrase` returns the `updated_at` it actually wrote
   (`db/repo.rs:698,703`) (XS)
 - [ ] **1.4** Import: propagate folder-creation errors, or fall back to the target
   folder and count it in the result (`commands.rs:1623-1630`) (XS)

@@ -54,7 +54,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   degradation (lib.rs:625), migration failures (lib.rs:637), and the "no key source at
   all" path (listen.rs:846) are all stderr-bound. A file log (or system notification) is
   the single highest-leverage observability fix. *(observability)*
-- [ ] `db/repo.rs:598-614` — `update_phrase` SQL omits `folder_id`: moving a phrase is
+- [x] `db/repo.rs:598-614` — `update_phrase` SQL omits `folder_id`: moving a phrase is
   silently dropped while the returned `Phrase` (with the frontend-sent folder applied at
   commands.rs:1895) claims success. UI shows the move; the row doesn't have it. *(correctness)*
 - [ ] `db/crypto.rs:85-92` — a corrupt keychain DEK silently regenerates: every `enc1:` row
@@ -88,7 +88,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   At minimum `debug_log` it. *(observability)*
 - [ ] `commands.rs:1117-1230` — the AutoHotkey import parser has zero tests (all four other
   import formats have dedicated suites). *(testing)*
-- [ ] `.github/workflows/release.yml` — the tag-driven release path runs no tests at all
+- [x] `.github/workflows/release.yml` — the tag-driven release path runs no tests at all
   (tags don't trigger ci.yml); a tag cut on a broken main ships installers. *(testing)*
 
 ## Medium
@@ -133,7 +133,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 
 ## Low
 
-- `update_phrase` returns pre-update `updated_at` (commands.rs:172-174).
+- **FIXED** — `update_phrase` returns pre-update `updated_at` (commands.rs:172-174).
 - Trailing `{cursor}` chunk with no following text is ignored (inject.rs:334-353).
 - Abbreviations > 64 chars can never fire (buffer cap, no validate() limit);
   `key_to_char` is US-layout only — unmapped keys clear the buffer silently (models.rs:533,
