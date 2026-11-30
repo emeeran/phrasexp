@@ -1,0 +1,4 @@
+# Keep audit/pipeline working files out of `git archive` release tarballs.
+AUDIT.md export-ignore
+.pipeline/ export-ignore
+trash2review/ export-ignore

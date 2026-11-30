@@ -93,3 +93,46 @@ jobs:
             desktop/src-tauri/target/release/bundle/**/*.dmg
             desktop/src-tauri/target/release/bundle/**/*.app
           if-no-files-found: error
+
+  # Coverage is reported, not gated (yet). Linux only — one OS is enough for numbers.
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Rust coverage
+        working-directory: desktop/src-tauri
+        run: cargo llvm-cov --summary-only | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The provider is installed unsaved so the lockfile stays as committed.
+      - name: Frontend coverage
+        working-directory: desktop
+        run: |
+          npm ci
+          npm install --no-save @vitest/coverage-v8@3
+          npx vitest run --coverage --coverage.reporter=text-summary | tee -a "$GITHUB_STEP_SUMMARY"

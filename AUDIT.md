@@ -147,7 +147,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - DOI interpolated into Crossref URL unencoded (citation.rs:158; fixed host, no SSRF).
 - `PHRASEXP_DEBUG=1` is undocumented in README/docs; when enabled it logs typed buffers
   (opt-in, but worth a scrub note in docs).
-- No coverage measurement anywhere in CI; `core/` crate not linted by desktop CI.
+- **FIXED** — No coverage measurement anywhere in CI; `core/` crate not linted by desktop CI.
 - Portable-mode marker removal relocates the DB silently (lib.rs:143-155) — "everything
   disappeared" support scenario.
 

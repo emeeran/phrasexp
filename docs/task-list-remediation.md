@@ -68,11 +68,11 @@ Data-loss and freeze bugs only. Nothing structural.
 
 ### Phase 0 — CI & repo hygiene
 
-- [ ] **0.2** `android.yml`: `cargo clippy -D warnings` for `core/` (XS)
-- [ ] **0.3** Coverage reporting: `cargo llvm-cov` (Linux job) and
+- [x] **0.2** `android.yml`: `cargo clippy -D warnings` for `core/` (XS)
+- [x] **0.3** Coverage reporting: `cargo llvm-cov` (Linux job) and
   `vitest --coverage`, report only (XS)
 - [x] **0.4** Regenerate `desktop/package-lock.json` (its root version says 1.3.1) (XS)
-- [ ] **0.5** `.gitattributes` `export-ignore` for `AUDIT.md`, `.pipeline/`,
+- [x] **0.5** `.gitattributes` `export-ignore` for `AUDIT.md`, `.pipeline/`,
   `trash2review/` (XS)
 
 ### Phase 1 — Data integrity (remaining)
