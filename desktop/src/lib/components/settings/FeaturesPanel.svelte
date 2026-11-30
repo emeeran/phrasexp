@@ -8,11 +8,32 @@
 
   let { s }: { s: Settings } = $props();
 
-  // Whether the OS keychain is usable for at-rest encryption.
+  // Whether the OS keychain is usable for at-rest encryption. Fails closed: if the
+  // status call itself errors we must not claim encryption is working.
   let cryptoAvail = $state(true);
+  let keyCorrupt = $state(false);
+  let resetMsg = $state("");
   onMount(async () => {
-    cryptoAvail = (await api.cryptoStatus().catch(() => ({ available: true }))).available;
+    const st = await api.cryptoStatus().catch(() => ({ available: false, key_corrupt: false }));
+    cryptoAvail = st.available;
+    keyCorrupt = !!st.key_corrupt;
   });
+
+  async function resetKey() {
+    const ok = confirm(
+      "Replace the corrupt encryption key with a new one?\n\n" +
+        "Everything encrypted under the old key (sensitive phrases, the AI key, the sync " +
+        "passphrase) will stay unreadable for good. Only do this if you cannot restore the " +
+        "keychain entry.",
+    );
+    if (!ok) return;
+    try {
+      await api.cryptoResetKey(true);
+      resetMsg = "New key stored. Restart PhraseXp to finish.";
+    } catch (e) {
+      resetMsg = `Reset failed: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
 </script>
 
 <div class="col">
@@ -100,7 +121,15 @@
       </span>
       <span class="switch"><input type="checkbox" bind:checked={s.encrypt_at_rest} /><span class="slider"></span></span>
     </label>
-    {#if s.encrypt_at_rest && !cryptoAvail}
+    {#if keyCorrupt}
+      <div class="banner warn" role="alert">
+        The encryption key in your OS keychain is damaged, so encrypted phrases are locked
+        and can't be edited. Nothing has been overwritten — restoring the keychain entry
+        (e.g. from a backup) brings them back.
+        <button type="button" onclick={resetKey}>Reset key (locked data stays unreadable)</button>
+        {#if resetMsg}<div>{resetMsg}</div>{/if}
+      </div>
+    {:else if s.encrypt_at_rest && !cryptoAvail}
       <div class="banner warn">
         OS keychain unavailable (common on headless Linux). Encryption is off until a keychain
         (e.g. gnome-keyring) is present — data stays plaintext. No data has been lost.

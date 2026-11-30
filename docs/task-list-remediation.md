@@ -32,7 +32,7 @@ Data-loss and freeze bugs only. Nothing structural.
   hard-delete those tombstones (or re-home them to Inbox), then delete the folder
   (`db/repo.rs:385-397`) (XS).
   *Test:* create, delete phrase, delete folder → Ok.
-- [ ] **1.8** Corrupt keychain key: never regenerate. Add a `CryptoState::KeyCorrupt`
+- [x] **1.8** Corrupt keychain key: never regenerate. Add a `CryptoState::KeyCorrupt`
   state, start encryption locked, and expose the state to Settings with an explicit
   "reset encrypted data" action (`db/crypto.rs:85-88`) (S).
   *Test:* replace the existing regenerate-on-corrupt test with corrupt → locked and
@@ -192,7 +192,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [ ] **3.6** `PHRASEXP-ENC2` format with a random 16-byte salt in the header; keep
   reading `ENC1` (`sync.rs:139-176`) (S). *Test:* ENC1 still decrypts.
 - [ ] **3.7** Percent-encode the DOI path segment (`domain/citation.rs:158`) (XS)
-- [ ] **3.8** Crypto status fails closed (`available: false`) on IPC error
+- [x] **3.8** Crypto status fails closed (`available: false`) on IPC error
   (`desktop/src/lib/components/settings/featuresPanel.svelte:14`) (XS)
 - [ ] **3.9** Document `PHRASEXP_DEBUG`, and redact typed buffers unless it is set
   to `2` (`lib.rs:110`) (XS)

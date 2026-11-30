@@ -624,7 +624,16 @@ pub fn run() {
             // (e.g. headless Linux with no Secret Service) encryption is inert (plaintext) —
             // the app still works, enveloped rows just degrade to locked placeholders.
             let crypto = match db::crypto::KeyringStore::new() {
-                Ok(store) => db::Crypto::init(&store),
+                Ok(store) => {
+                    let c = db::Crypto::init(&store);
+                    if c.is_key_corrupt() {
+                        eprintln!(
+                            "[phrasexp] keychain encryption key is corrupt — encrypted data is \
+                             locked; the key was NOT replaced (Settings → Features to reset)"
+                        );
+                    }
+                    c
+                }
                 Err(e) => {
                     eprintln!("[phrasexp] keychain unavailable — encryption disabled: {e}");
                     db::Crypto::disabled()
@@ -901,6 +910,7 @@ pub fn run() {
             commands::get_settings,
             commands::set_settings,
             commands::crypto_status,
+            commands::crypto_reset_key,
             commands::apply_correction,
             commands::delete_offer_word,
             commands::spellcheck_ignore_word,

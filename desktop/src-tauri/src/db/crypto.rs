@@ -62,33 +62,56 @@ impl SecretStore for KeyringStore {
 /// writes fall back to plaintext and reads of `enc1:` values degrade (locked).
 pub struct Crypto {
     dek: Option<Zeroizing<Vec<u8>>>,
+    /// The keychain holds a value that is not a valid DEK. We never overwrite it on our own:
+    /// doing so would make every existing `enc1:` row undecryptable forever. The user must
+    /// repair the keychain entry or explicitly reset (see [`Crypto::reset_key`]).
+    key_corrupt: bool,
+}
+
+/// Outcome of reading the keychain at startup.
+enum Loaded {
+    Key(Zeroizing<Vec<u8>>),
+    Corrupt,
+    Unavailable,
 }
 
 impl Crypto {
     /// Load the DEK from the store; generate + persist one on first run. If the store is
     /// unavailable, returns a `Crypto` with no DEK (encryption disabled — app still works for
-    /// plaintext rows).
+    /// plaintext rows). A corrupt stored key leaves encryption *locked* and the store untouched.
     pub fn init(store: &dyn SecretStore) -> Self {
         match Self::load_or_create(store) {
-            Some(dek) => Crypto { dek: Some(dek) },
-            None => Crypto { dek: None },
+            Loaded::Key(dek) => Crypto { dek: Some(dek), key_corrupt: false },
+            Loaded::Corrupt => Crypto { dek: None, key_corrupt: true },
+            Loaded::Unavailable => Crypto { dek: None, key_corrupt: false },
         }
     }
 
     /// Encryption disabled (no DEK). Used when the OS keychain isn't available at all.
     pub fn disabled() -> Self {
-        Crypto { dek: None }
+        Crypto { dek: None, key_corrupt: false }
     }
 
-    fn load_or_create(store: &dyn SecretStore) -> Option<Zeroizing<Vec<u8>>> {
+    /// True when the keychain entry exists but is not a usable key.
+    pub fn is_key_corrupt(&self) -> bool {
+        self.key_corrupt
+    }
+
+    /// Explicit, user-confirmed recovery: replace the stored key with a fresh one. Every
+    /// existing `enc1:` value becomes permanently unreadable. Takes effect on next launch.
+    pub fn reset_key(store: &dyn SecretStore) -> Result<(), ()> {
+        Self::generate(store).map(|_| ()).ok_or(())
+    }
+
+    fn load_or_create(store: &dyn SecretStore) -> Loaded {
         match store.get() {
-            Ok(Some(b64)) => match B64.decode(b64.as_bytes()) {
-                Ok(bytes) if bytes.len() == KEY_LEN => Some(Zeroizing::new(bytes)),
-                // Wrong shape / corrupt → treat as no key; fall through to generate.
-                _ => Self::generate(store),
+            Ok(Some(b64)) => match B64.decode(b64.trim().as_bytes()) {
+                Ok(bytes) if bytes.len() == KEY_LEN => Loaded::Key(Zeroizing::new(bytes)),
+                // Wrong shape / corrupt → lock; never regenerate over it.
+                _ => Loaded::Corrupt,
             },
-            Ok(None) => Self::generate(store),
-            Err(()) => None, // store unavailable → can't key
+            Ok(None) => Self::generate(store).map_or(Loaded::Unavailable, Loaded::Key),
+            Err(()) => Loaded::Unavailable, // store unavailable → can't key
         }
     }
 
@@ -107,6 +130,7 @@ impl Crypto {
     pub fn for_testing(dek: Option<[u8; KEY_LEN]>) -> Self {
         Crypto {
             dek: dek.map(|k| Zeroizing::new(k.to_vec())),
+            key_corrupt: false,
         }
     }
 
@@ -302,12 +326,20 @@ mod tests {
     }
 
     #[test]
-    fn init_rejects_corrupt_key_and_regenerates() {
-        // A persisted value of the wrong length must not be used as the DEK.
+    fn init_locks_on_corrupt_key_and_never_overwrites_it() {
+        // A persisted value of the wrong length must not be used as the DEK — and must
+        // not be replaced either: that would orphan every existing enc1: row.
         let store = MockStore::new();
-        store.inner.lock().unwrap().replace(B64.encode(b"tooshort"));
+        let bad = B64.encode(b"tooshort");
+        store.inner.lock().unwrap().replace(bad.clone());
         let c = Crypto::init(&store);
-        assert!(c.is_available()); // regenerated + persisted
-        assert!(c.encrypt(b"x").is_some());
+        assert!(!c.is_available());
+        assert!(c.is_key_corrupt());
+        assert_eq!(store.inner.lock().unwrap().as_deref(), Some(bad.as_str()));
+
+        // Explicit reset replaces it; the next init is healthy.
+        Crypto::reset_key(&store).unwrap();
+        let c2 = Crypto::init(&store);
+        assert!(c2.is_available() && !c2.is_key_corrupt());
     }
 }

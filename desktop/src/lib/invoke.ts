@@ -133,6 +133,7 @@ export const api = {
 
   // At-rest encryption status (keychain available + setting enabled).
   cryptoStatus: () => invoke<CryptoStatus>("crypto_status"),
+  cryptoResetKey: (confirm: boolean) => invoke<void>("crypto_reset_key", { confirm }),
 
   // Clipboard
   listClipboard: (limit = 50) => invoke<ClipboardEntry[]>("list_clipboard", { limit }),

@@ -57,7 +57,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - [x] `db/repo.rs:598-614` — `update_phrase` SQL omits `folder_id`: moving a phrase is
   silently dropped while the returned `Phrase` (with the frontend-sent folder applied at
   commands.rs:1895) claims success. UI shows the move; the row doesn't have it. *(correctness)*
-- [ ] `db/crypto.rs:85-92` — a corrupt keychain DEK silently regenerates: every `enc1:` row
+- [x] `db/crypto.rs:85-92` — a corrupt keychain DEK silently regenerates: every `enc1:` row
   (sensitive bodies, clipboard history, AI key) becomes a locked placeholder forever, no
   warning. Refuse-and-surface instead of overwrite. *(Found by both ops and correctness —
   high confidence.)*
@@ -142,7 +142,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - evdev `opened` set never prunes dead nodes (suspend/resume renumbering).
 - `spellcheck_learned` table + ignore list unbounded (user-paced; contrast
   MAX_PHRASE_VERSIONS=50). `clipboard_max_entries = 0` is an advertised unbounded history.
-- `featuresPanel.svelte:14` — crypto-status IPC failure defaults to "available" (fail-open;
+- **FIXED** — `featuresPanel.svelte:14` — crypto-status IPC failure defaults to "available" (fail-open;
   should fail closed).
 - DOI interpolated into Crossref URL unencoded (citation.rs:158; fixed host, no SSRF).
 - `PHRASEXP_DEBUG=1` is undocumented in README/docs; when enabled it logs typed buffers

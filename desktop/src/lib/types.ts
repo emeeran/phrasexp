@@ -271,6 +271,8 @@ export interface SyncReport {
 /** Runtime status of at-rest encryption (from the `crypto_status` command). */
 export interface CryptoStatus {
   available: boolean;
+  /** Keychain holds an unusable key: encryption is locked, nothing was overwritten. */
+  key_corrupt?: boolean;
 }
 
 // Request DTOs

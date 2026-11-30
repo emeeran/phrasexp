@@ -184,6 +184,11 @@ impl Db {
         self.crypto.get().is_some_and(|c| c.is_available())
     }
 
+    /// True when the keychain entry is corrupt and encryption is locked.
+    pub fn crypto_key_corrupt(&self) -> bool {
+        self.crypto.get().is_some_and(|c| c.is_key_corrupt())
+    }
+
     fn crypto(&self) -> Option<&Crypto> {
         self.crypto.get().map(|arc| arc.as_ref())
     }
@@ -699,6 +704,17 @@ impl Db {
                     "phrase {} not found",
                     phrase.id
                 )));
+            }
+            // A locked row (enveloped, no usable key) reads back as a placeholder; saving
+            // it would overwrite the only copy of the ciphertext with that placeholder.
+            let raw: Option<String> = conn
+                .query_row("SELECT body_json FROM phrases WHERE id = ?1", params![phrase.id], |r| r.get(0))
+                .optional()
+                .map_err(db_err)?;
+            if raw.is_some_and(|b| maybe_decrypt(self.crypto(), &b).is_none()) {
+                return Err(DomainError::Validation(
+                    "phrase is encrypted and the key is unavailable — it can't be edited".into(),
+                ));
             }
             if !row_exists(&conn, "SELECT 1 FROM folders WHERE id = ?1", &phrase.folder_id)? {
                 return Err(DomainError::NotFound(format!(
@@ -2519,6 +2535,27 @@ mod tests {
                 text: "sk-rt".into()
             }]
         );
+    }
+
+    #[test]
+    fn locked_phrase_cannot_be_overwritten_by_an_edit() {
+        // No key attached, row holds an envelope → editing must refuse rather than
+        // replace the only ciphertext copy with the placeholder.
+        let db = db();
+        let f = new_folder(&db, "Inbox");
+        let p = new_phrase(&db, &f.id, "A", vec![Segment::Text { text: "x".into() }]);
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE phrases SET body_json = 'enc1:AAAA' WHERE id = ?1",
+                params![p.id],
+            )
+            .unwrap();
+        let mut edited = db.get_phrase(&p.id).unwrap().unwrap();
+        edited.name = "renamed".into();
+        assert!(matches!(db.update_phrase(&edited), Err(DomainError::Validation(_))));
+        assert_eq!(raw_col(&db, "phrases", "body_json", &p.id), "enc1:AAAA");
     }
 
     #[test]

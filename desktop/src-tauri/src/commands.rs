@@ -2019,7 +2019,24 @@ pub fn crypto_status(state: State<'_, AppState>) -> Result<serde_json::Value, Ap
     Ok(serde_json::json!({
         "enabled": enabled,
         "available": state.db.crypto_available(),
+        "key_corrupt": state.db.crypto_key_corrupt(),
     }))
+}
+
+/// Explicit recovery for a corrupt keychain key: store a fresh key. Everything already
+/// encrypted under the lost key stays unreadable (shown as locked). Requires `confirm`
+/// so a stray call can't destroy data; takes effect on the next launch.
+#[tauri::command]
+pub fn crypto_reset_key(confirm: bool) -> Result<(), ApiError> {
+    if !confirm {
+        return Err(DomainError::Validation("crypto_reset_key requires confirm=true".into()).into());
+    }
+    let store = crate::db::crypto::KeyringStore::new().map_err(|e| {
+        ApiError::from(DomainError::Validation(format!("keychain unavailable: {e}")))
+    })?;
+    crate::db::Crypto::reset_key(&store).map_err(|()| {
+        ApiError::from(DomainError::Validation("could not write the new key to the keychain".into()))
+    })
 }
 
 #[tauri::command]
