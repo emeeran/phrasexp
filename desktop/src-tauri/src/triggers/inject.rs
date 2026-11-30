@@ -466,7 +466,7 @@ pub fn last_delivery() -> Option<(ContentType, Vec<crate::domain::models::OutChu
 /// `let _ =` is what made the "nothing happened" class of bug undiagnosable.
 pub fn log_if_err(r: DomainResult<()>, step: &str) {
     if let Err(e) = r {
-        eprintln!("[phrasexp] inject {step} failed: {e}");
+        log_error!("inject {step} failed: {e}");
         crate::debug_log(&format!("inject {step} failed: {e}"));
     }
 }
@@ -533,7 +533,7 @@ pub fn deliver_chunks(
         // in its place — the headline "nothing happened" failure. Unconditional
         // stderr (like the other real-failure sites) plus the debug facility; the
         // expansion caller still gets the Err for its own surface.
-        eprintln!("[phrasexp] injection failed — abbreviation erased, nothing typed: {e}");
+        log_error!("injection failed — abbreviation erased, nothing typed: {e}");
         crate::debug_log(&format!("deliver_chunks failed: {e}"));
     }
     result

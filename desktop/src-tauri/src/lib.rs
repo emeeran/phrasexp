@@ -1,3 +1,5 @@
+#[macro_use]
+mod applog;
 mod commands;
 mod db;
 mod domain;
@@ -115,7 +117,7 @@ impl AppState {
 /// "nothing happens at all" class of bug.
 pub(crate) fn debug_log(msg: &str) {
     if debug_enabled() {
-        eprintln!("[phrasexp] {msg}");
+        applog::debug(msg);
     }
 }
 
@@ -632,6 +634,8 @@ pub fn run() {
         })
         .setup(|app| {
             let _ = commands::APP_HANDLE.set(app.handle().clone());
+            applog::init(&data_dir(app.handle()));
+            log_info!("PhraseXp {} starting", env!("CARGO_PKG_VERSION"));
             // Diagnostic: what each webview actually loaded. A popup stuck on an error
             // page ("Could not connect to localhost") shows up here immediately.
             use tauri::Manager;
@@ -653,15 +657,14 @@ pub fn run() {
                 Ok(store) => {
                     let c = db::Crypto::init(&store);
                     if c.is_key_corrupt() {
-                        eprintln!(
-                            "[phrasexp] keychain encryption key is corrupt — encrypted data is \
+                        log_error!("keychain encryption key is corrupt — encrypted data is \
                              locked; the key was NOT replaced (Settings → Features to reset)"
                         );
                     }
                     c
                 }
                 Err(e) => {
-                    eprintln!("[phrasexp] keychain unavailable — encryption disabled: {e}");
+                    log_warn!("keychain unavailable — encryption disabled: {e}");
                     db::Crypto::disabled()
                 }
             };
@@ -673,7 +676,7 @@ pub fn run() {
             // One-time, idempotent: envelope sensitive data that predates the feature.
             if settings.encrypt_at_rest && db.crypto_available() {
                 if let Err(e) = db.migrate_encrypt_at_rest() {
-                    eprintln!("[phrasexp] at-rest encryption migration failed: {e}");
+                    log_error!("at-rest encryption migration failed: {e}");
                 }
             }
             // Start minimized to tray: hide the main window immediately. The tray icon is
@@ -827,7 +830,7 @@ pub fn run() {
                                 ));
                             }
                         }
-                        Err(e) => eprintln!("[phrasexp] index build failed: {e}"),
+                        Err(e) => log_error!("index build failed: {e}"),
                     }
                     handle.state::<AppState>().refresh_app_poll_needed();
                 });
@@ -944,6 +947,7 @@ pub fn run() {
             commands::crypto_status,
             commands::crypto_reset_key,
             commands::ai_dismiss_selection,
+            commands::diagnostics,
             commands::apply_correction,
             commands::delete_offer_word,
             commands::spellcheck_ignore_word,

@@ -197,7 +197,7 @@ pub(super) fn enqueue_expansion(job: ExpansionJob) {
                         .is_err()
                     {
                         flag.store(false, Ordering::SeqCst);
-                        eprintln!("[phrasexp] expansion job panicked; worker continues");
+                        log_error!("expansion job panicked; worker continues");
                     }
                 }
             })
@@ -211,7 +211,7 @@ pub(super) fn enqueue_expansion(job: ExpansionJob) {
             std::sync::mpsc::TrySendError::Full(j) | std::sync::mpsc::TrySendError::Disconnected(j) => j,
         };
         job.flag.store(false, Ordering::SeqCst);
-        eprintln!("[phrasexp] expansion queue full — dropped {:?}", job.abbr);
+        log_error!("expansion queue full — dropped {:?}", job.abbr);
     }
 }
 
@@ -236,7 +236,7 @@ fn run_expansion(job: ExpansionJob) {
             let _ = db.record_usage(&job.phrase.id);
         }
         Err(e) => {
-            eprintln!("[phrasexp] expansion error: {e}");
+            log_error!("expansion error: {e}");
             let _ = job.app.emit("phrase-error", format!("{e}"));
             if let Some(d) = job.delim {
                 retype_delimiter(&inj, d);

@@ -47,7 +47,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 
 ## High priority
 
-- [ ] No persistent error/log surface for a tray-hidden app. `debug_log` is stderr-only
+- [x] No persistent error/log surface for a tray-hidden app. `debug_log` is stderr-only
   (discarded for GUI launches); the `phrase-error` event is only handled in the main
   window's webview, which starts hidden (lib.rs:643-645) — the codebase's own comments
   (commands.rs:489-497) acknowledge toasts are never seen. Expansion errors, keychain
@@ -117,7 +117,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   (next sync resurrects everything), isn't crash-atomic, and leaves spellcheck/counters.
 - **FIXED** — `triggers/clipboard.rs:26,56,61` — clipboard capture DB-write failures silent; init
   failure kills history permanently with stderr only.
-- `commands.rs:1742,1747` — `grab_keyboard` eprintlns bypass the debug_log facility (the
+- **FIXED** — `commands.rs:1742,1747` — `grab_keyboard` eprintlns bypass the debug_log facility (the
   success line is pure leftover noise).
 - **FIXED** — `desktop/package-lock.json:3` — root version stale at `1.3.1` (package.json says 1.7.0):
   lockfile not regenerated since the bump; re-run `npm install`.

@@ -60,13 +60,13 @@ where
                     Ok(()) => break,
                     Err(p) => {
                         let msg = panic_message(&*p);
-                        eprintln!("[phrasexp] thread {name} panicked: {msg}");
+                        log_error!("thread {name} panicked: {msg}");
                         update(name, |h| {
                             h.panics += 1;
                             h.last_panic = Some(msg);
                         });
                         if restarts >= MAX_RESTARTS {
-                            eprintln!("[phrasexp] thread {name} gave up after {restarts} restarts");
+                            log_error!("thread {name} gave up after {restarts} restarts");
                             break;
                         }
                         std::thread::sleep(std::time::Duration::from_secs(1 << restarts.min(5)));
@@ -86,7 +86,7 @@ pub fn guard<R>(name: &'static str, f: impl FnOnce() -> R) -> Option<R> {
         Ok(r) => Some(r),
         Err(p) => {
             let msg = panic_message(&*p);
-            eprintln!("[phrasexp] {name} panicked (recovered): {msg}");
+            log_error!("{name} panicked (recovered): {msg}");
             update(name, |h| {
                 h.alive = true;
                 h.panics += 1;

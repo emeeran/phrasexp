@@ -62,7 +62,7 @@ fn after_library_change(state: &State<'_, AppState>, app: Option<&tauri::AppHand
         Ok(_) => INDEX_DEGRADED.store(false, Ordering::Relaxed),
         Err(e) => {
             INDEX_DEGRADED.store(true, Ordering::Relaxed);
-            eprintln!("[phrasexp] abbreviation index rebuild failed — index is stale: {e}");
+            log_error!("abbreviation index rebuild failed — index is stale: {e}");
             let target = app.or(APP_HANDLE.get());
             if let Some(app) = target {
                 let _ = app.emit(
@@ -1921,6 +1921,34 @@ pub fn autotext_status(state: State<'_, AppState>) -> AutotextStatus {
     }
 }
 
+/// Diagnostics for Settings → About (4.3): listener health, injector backend, log
+/// location and the last log lines. Secrets never appear here: the log holds no
+/// settings values, and typed text is only logged at PHRASEXP_DEBUG=2.
+#[derive(Debug, serde::Serialize)]
+pub struct Diagnostics {
+    pub version: &'static str,
+    pub os: &'static str,
+    pub session: String,
+    pub status: AutotextStatus,
+    pub log_dir: Option<String>,
+    pub log_tail: Vec<String>,
+}
+
+#[tauri::command]
+pub fn diagnostics(state: State<'_, AppState>) -> Diagnostics {
+    let session = std::env::var("XDG_SESSION_TYPE")
+        .or_else(|_| std::env::var("WAYLAND_DISPLAY").map(|_| "wayland".into()))
+        .unwrap_or_else(|_| "unknown".into());
+    Diagnostics {
+        version: env!("CARGO_PKG_VERSION"),
+        os: std::env::consts::OS,
+        session,
+        status: autotext_status(state),
+        log_dir: crate::applog::dir().map(|d| d.to_string_lossy().into_owned()),
+        log_tail: crate::applog::tail(200),
+    }
+}
+
 /// Offer-mode: apply a chosen correction. Validates `corrected` was an offered candidate,
 /// then echo-suppresses `backspace(orig + space) + type(corrected + space)` into the
 /// re-focused text app. Returns false (no-op) if no valid pending offer exists.
@@ -2083,12 +2111,12 @@ pub fn grab_keyboard(app: tauri::AppHandle) {
         })
         .unwrap_or(false);
         if ok {
-            eprintln!("[phrasexp] keyboard grab succeeded on attempt {attempt}");
+            crate::debug_log(&format!("keyboard grab succeeded on attempt {attempt}"));
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
-    eprintln!("[phrasexp] keyboard grab FAILED after retries (window not viewable?)");
+    log_warn!("keyboard grab FAILED after retries (window not viewable?)");
 }
 
 /// Release the keyboard grab taken by `grab_keyboard`. Called on every offer dismiss path

@@ -886,7 +886,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
         if !evdev_ok {
             let cb = shared;
             if let Err(e) = listen(move |e| (cb.lock().unwrap_or_else(|p| p.into_inner()))(e)) {
-                eprintln!("[phrasexp] rdev listen error: {e:?}");
+                log_error!("rdev listen error: {e:?}");
             }
         }
         run.store(false, Ordering::Relaxed);

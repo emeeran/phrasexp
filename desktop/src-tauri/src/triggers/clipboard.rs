@@ -105,7 +105,7 @@ pub fn start(
                         captured_at: crate::domain::now_iso(),
                     };
                     if let Err(e) = db.add_clipboard(&entry, cap) {
-                        eprintln!("[phrasexp] clipboard history write failed: {e}");
+                        log_error!("clipboard history write failed: {e}");
                     }
                 }
                 Err(e) => {
