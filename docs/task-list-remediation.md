@@ -236,7 +236,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **7.6** Wayland setup wizard: detect the session type, check `/dev/uinput`
   permissions and `ydotoold`, show copy-paste fixes and a test-expansion button (S)
 
-- [ ] Bump the version to 1.12.0, update the changelog, tag.
+- [x] Bump the version to 1.12.0, update the changelog (tag not pushed — owner cuts the release).
 
 ---
 

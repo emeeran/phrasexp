@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.12.0 — 2026-11-30
+
+### Added
+- **Non-US keyboard layouts work.** Abbreviations and spellcheck use the characters
+  your layout produces: the system's translation on X11, macOS and Windows, and
+  xkbcommon with your configured layout on Wayland (7.1).
+- **Setup check** (Settings → About) lists what PhraseXp needs on Linux, gives the
+  command that fixes each missing piece, and has a "Test typing" button (7.6).
+- **Diagnostics view** (Settings → About) shows listener health, recent log lines
+  and a "Copy report" button. The status bar and tray tooltip show when something
+  is degraded (4.3, 4.4).
+- **A warning when a second library exists**, after adding or removing the
+  portable-mode marker (4.5).
+- **AutoHotkey import** accepts hotstrings with options (`:*:btw::…`).
+
+### Changed
+- **Sync encryption uses a random salt per passphrase** (`PHRASEXP-ENC2`). Older
+  snapshots still open. **Update every device that shares a sync folder:** older
+  versions refuse the new format and never overwrite it (3.6).
+- **`PHRASEXP_DEBUG=1` no longer logs what you type**; `PHRASEXP_DEBUG=2` does
+  (3.9).
+
+### Fixed
+- Citations whose DOI contains `?`, `#` or `;` (3.7).
+
+### Internal
+- `commands.rs` and `repo.rs` are split by area (6.1, 6.2).
+- Database migrations are numbered, transactional and tracked by `user_version`
+  (6.2).
+- Storage errors have their own `database` code (6.3).
+- Testing:
+  - Frontend component, store and module tests (42 → 59).
+  - An end-to-end smoke test through tauri-driver runs in CI.
+  - New AutoHotkey parser tests.
+
 ## 1.11.0 — 2026-11-30
 
 Robustness, security and observability work from `docs/task-list-remediation.md`.
