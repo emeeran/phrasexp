@@ -195,7 +195,11 @@ pub(super) fn show_spellcheck_offer(
     original: String,
     candidates: Vec<String>,
 ) {
-    crate::debug_log(&format!("offer {original:?} → {candidates:?}"));
+    if crate::debug_typed_enabled() {
+        crate::debug_log(&format!("offer {original:?} → {candidates:?}"));
+    } else {
+        crate::debug_log(&format!("offer: {} candidate(s)", candidates.len()));
+    }
     use tauri::{Emitter, LogicalSize, Manager, Size};
     if let Some(win) = app.get_webview_window("popup") {
         let visible = win.is_visible().unwrap_or(false);

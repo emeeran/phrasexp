@@ -147,6 +147,21 @@ fn classify_source(source: &str) -> Source {
     Source::Title(trimmed.to_string())
 }
 
+/// Percent-encode a DOI for the Crossref path. DOIs may contain `?`, `#`, `;`, `<>`
+/// and spaces, which would otherwise end or reshape the URL. `/` stays literal
+/// (Crossref expects `works/10.1000/abc`).
+fn encode_doi_path(doi: &str) -> String {
+    let mut out = String::with_capacity(doi.len());
+    for b in doi.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// Look up metadata for a DOI, URL, or raw title. Crossref is free + keyless;
 /// failures surface as validation errors naming the source.
 pub async fn fetch_metadata(source: &str) -> DomainResult<CiteMeta> {
@@ -155,7 +170,10 @@ pub async fn fetch_metadata(source: &str) -> DomainResult<CiteMeta> {
         .build()
         .map_err(|e| DomainError::Validation(format!("http client: {e}")))?;
     let (url, query) = match classify_source(source) {
-        Source::Doi(doi) => (format!("https://api.crossref.org/works/{doi}"), None),
+        Source::Doi(doi) => (
+            format!("https://api.crossref.org/works/{}", encode_doi_path(&doi)),
+            None,
+        ),
         Source::Title(title) => (
             "https://api.crossref.org/works".to_string(),
             Some([
@@ -455,6 +473,12 @@ fn format_chicago(meta: &CiteMeta) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn doi_path_is_percent_encoded_except_slashes() {
+        assert_eq!(encode_doi_path("10.1000/abc-1.2"), "10.1000/abc-1.2");
+        assert_eq!(encode_doi_path("10.1002/(SICI)1097?x#y"), "10.1002/%28SICI%291097%3Fx%23y");
+    }
 
     fn meta() -> CiteMeta {
         CiteMeta {

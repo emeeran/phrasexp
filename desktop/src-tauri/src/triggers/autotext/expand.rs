@@ -266,7 +266,11 @@ pub(super) fn maybe_expand(
         // Diagnostic: what the buffer holds when a word completes, so a mismatch between
         // typed keys and indexed abbreviations is visible instead of silent.
         if buffer.ends_with([' ', '\n', '\t']) {
-            crate::debug_log(&format!("word done, no match: {buffer:?}"));
+            if crate::debug_typed_enabled() {
+                crate::debug_log(&format!("word done, no match: {buffer:?}"));
+            } else {
+                crate::debug_log(&format!("word done, no match ({} chars)", buffer.chars().count()));
+            }
         }
         return;
     };

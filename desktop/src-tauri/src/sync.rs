@@ -234,51 +234,75 @@ pub fn is_running() -> bool {
 /// process always writes once so the file can't be stale vs an external edit.
 static LAST_PUSHED_HASH: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
 
-// -- Snapshot encryption (3.1) ----------------------------------------------- //
+// -- Snapshot encryption (3.1, 3.6) ------------------------------------------ //
 // A passphrase-set snapshot is sealed with AES-256-GCM under a PBKDF2-HMAC-SHA256
-// key (600k iterations, fixed per-app salt — the passphrase itself is the secret).
-// File form: `PHRASEXP-ENC1:<base64(nonce ‖ ciphertext)>`. Legacy plaintext
-// snapshots still read fine; a device without the passphrase refuses an encrypted
-// snapshot rather than treating it as empty (which would overwrite the folder with
-// a local-only library).
+// key (600k iterations). File forms:
+//   `PHRASEXP-ENC2:<base64(salt16 ‖ nonce12 ‖ ciphertext)>` — written now; random
+//     salt per passphrase, so one precomputed dictionary can't attack every user.
+//   `PHRASEXP-ENC1:<base64(nonce12 ‖ ciphertext)>` — legacy, fixed app-wide salt;
+//     still read, rewritten as ENC2 on the next push.
+// The prefix is the AEAD associated data. Legacy plaintext snapshots still read; a
+// device without the passphrase refuses an encrypted snapshot rather than treating
+// it as empty (which would overwrite the folder with a local-only library).
 
-const SYNC_ENC_PREFIX: &str = "PHRASEXP-ENC1:";
+const SYNC_ENC_PREFIX: &str = "PHRASEXP-ENC2:";
+const SYNC_ENC1_PREFIX: &str = "PHRASEXP-ENC1:";
+const SYNC_ENC1_SALT: &[u8] = b"phrasexp-sync-v1";
+const SYNC_SALT_LEN: usize = 16;
 const SYNC_KDF_ITERS: u32 = 600_000;
 
-/// Derived key cache: PBKDF2 at 600k iterations costs ~half a second — doing that
-/// on every auto-sync is absurd. One entry keyed by a hash of the passphrase;
-/// cleared when the passphrase changes (hash collision across different
-/// passphrases is astronomically unlikely and self-corrects on next derive).
-static DERIVED_KEY: std::sync::Mutex<Option<(u64, [u8; 32])>> = std::sync::Mutex::new(None);
+/// True for any encrypted snapshot form.
+fn is_sealed(content: &str) -> bool {
+    content.starts_with(SYNC_ENC_PREFIX) || content.starts_with(SYNC_ENC1_PREFIX)
+}
 
-fn derive_key(passphrase: &str) -> [u8; 32] {
+/// Derived key cache: PBKDF2 at 600k iterations costs ~half a second, too much for
+/// every auto-sync. One entry: (hash of passphrase, salt, key). Re-sealing reuses the
+/// cached salt, so the key is derived once per passphrase, not once per write.
+struct CachedKey {
+    pass_hash: u64,
+    salt: Vec<u8>,
+    key: [u8; 32],
+}
+static DERIVED_KEY: std::sync::Mutex<Option<CachedKey>> = std::sync::Mutex::new(None);
+
+fn pass_hash(passphrase: &str) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
     passphrase.hash(&mut h);
-    let pkey = h.finish();
+    h.finish()
+}
+
+fn derive_key(passphrase: &str, salt: &[u8]) -> [u8; 32] {
+    let ph = pass_hash(passphrase);
     if let Ok(g) = DERIVED_KEY.lock() {
-        if let Some((k, key)) = g.as_ref() {
-            if *k == pkey {
-                return *key;
-            }
+        if let Some(c) = g.as_ref().filter(|c| c.pass_hash == ph && c.salt == salt) {
+            return c.key;
         }
     }
     let mut key = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(
-        passphrase.as_bytes(),
-        b"phrasexp-sync-v1",
-        SYNC_KDF_ITERS,
-        &mut key,
-    );
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(passphrase.as_bytes(), salt, SYNC_KDF_ITERS, &mut key);
     if let Ok(mut g) = DERIVED_KEY.lock() {
-        *g = Some((pkey, key));
+        *g = Some(CachedKey { pass_hash: ph, salt: salt.to_vec(), key });
     }
     key
 }
 
+/// Salt for a new seal: the cached one for this passphrase (no re-derive), or fresh.
+fn seal_salt(passphrase: &str) -> Vec<u8> {
+    let ph = pass_hash(passphrase);
+    if let Ok(g) = DERIVED_KEY.lock() {
+        if let Some(c) = g.as_ref().filter(|c| c.pass_hash == ph && c.salt.len() == SYNC_SALT_LEN) {
+            return c.salt.clone();
+        }
+    }
+    rand::random::<[u8; SYNC_SALT_LEN]>().to_vec()
+}
+
 fn encrypt_snapshot(json: &str, passphrase: &str) -> DomainResult<String> {
     use aes_gcm::aead::{Aead, KeyInit, Payload};
-    let cipher = aes_gcm::Aes256Gcm::new_from_slice(&derive_key(passphrase))
+    let salt = seal_salt(passphrase);
+    let cipher = aes_gcm::Aes256Gcm::new_from_slice(&derive_key(passphrase, &salt))
         .map_err(|e| DomainError::Validation(format!("sync cipher: {e}")))?;
     let nonce_bytes: [u8; 12] = rand::random();
     let sealed = cipher
@@ -291,7 +315,8 @@ fn encrypt_snapshot(json: &str, passphrase: &str) -> DomainResult<String> {
         )
         .map_err(|_| DomainError::Validation("sync seal failed".into()))?;
     use base64::Engine;
-    let mut blob = Vec::with_capacity(12 + sealed.len());
+    let mut blob = Vec::with_capacity(SYNC_SALT_LEN + 12 + sealed.len());
+    blob.extend_from_slice(&salt);
     blob.extend_from_slice(&nonce_bytes);
     blob.extend_from_slice(&sealed);
     Ok(format!(
@@ -303,25 +328,31 @@ fn encrypt_snapshot(json: &str, passphrase: &str) -> DomainResult<String> {
 
 fn decrypt_snapshot(content: &str, passphrase: &str) -> DomainResult<String> {
     use base64::Engine;
-    let b64 = content
-        .strip_prefix(SYNC_ENC_PREFIX)
-        .ok_or_else(|| DomainError::Validation("sync snapshot not encrypted".into()))?;
+    let (prefix, b64, salt_len) = if let Some(b) = content.strip_prefix(SYNC_ENC_PREFIX) {
+        (SYNC_ENC_PREFIX, b, SYNC_SALT_LEN)
+    } else if let Some(b) = content.strip_prefix(SYNC_ENC1_PREFIX) {
+        (SYNC_ENC1_PREFIX, b, 0)
+    } else {
+        return Err(DomainError::Validation("sync snapshot not encrypted".into()));
+    };
     let blob = base64::engine::general_purpose::STANDARD
         .decode(b64.trim())
         .map_err(|_| DomainError::Validation("sync snapshot is not valid base64".into()))?;
-    if blob.len() < 13 {
+    if blob.len() < salt_len + 13 {
         return Err(DomainError::Validation("sync snapshot too short".into()));
     }
-    let (nonce, sealed) = blob.split_at(12);
+    let (salt, rest) = blob.split_at(salt_len);
+    let salt = if salt_len == 0 { SYNC_ENC1_SALT } else { salt };
+    let (nonce, sealed) = rest.split_at(12);
     use aes_gcm::aead::{Aead, KeyInit, Payload};
-    let cipher = aes_gcm::Aes256Gcm::new_from_slice(&derive_key(passphrase))
+    let cipher = aes_gcm::Aes256Gcm::new_from_slice(&derive_key(passphrase, salt))
         .map_err(|e| DomainError::Validation(format!("sync cipher: {e}")))?;
     let plain = cipher
         .decrypt(
             nonce.into(),
             Payload {
                 msg: sealed,
-                aad: SYNC_ENC_PREFIX.as_bytes(),
+                aad: prefix.as_bytes(),
             },
         )
         .map_err(|_| {
@@ -392,7 +423,7 @@ fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
         Ok(s) => {
             // Encrypted form → must decrypt first (and refuse without a passphrase —
             // treating it as empty would overwrite the folder with a local-only push).
-            let json = if s.starts_with(SYNC_ENC_PREFIX) {
+            let json = if is_sealed(&s) {
                 let candidates: Vec<&str> = if read_with.is_empty() {
                     vec![passphrase.as_str()]
                 } else {
@@ -914,7 +945,7 @@ mod tests {
         // Removing encryption writes plaintext.
         change_passphrase(&db, "").unwrap();
         let plain = std::fs::read_to_string(dir.join(SYNC_FILE)).unwrap();
-        assert!(!plain.starts_with(SYNC_ENC_PREFIX));
+        assert!(!is_sealed(&plain));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1061,6 +1092,37 @@ mod enc_tests {
         assert!(!sealed.contains("phrases"));
         let plain = decrypt_snapshot(&sealed, "correct horse").unwrap();
         assert_eq!(plain, json);
+    }
+
+    #[test]
+    fn legacy_enc1_snapshots_still_decrypt_and_enc2_salts_differ_per_passphrase() {
+        use aes_gcm::aead::{Aead, KeyInit, Payload};
+        use base64::Engine;
+        // Build an ENC1 blob the way 1.10 did (fixed salt, nonce ‖ ct).
+        let mut key = [0u8; 32];
+        pbkdf2::pbkdf2_hmac::<sha2::Sha256>(b"old", SYNC_ENC1_SALT, SYNC_KDF_ITERS, &mut key);
+        let nonce = [7u8; 12];
+        let ct = aes_gcm::Aes256Gcm::new_from_slice(&key)
+            .unwrap()
+            .encrypt(nonce.as_ref().into(), Payload { msg: b"{\"x\":1}", aad: SYNC_ENC1_PREFIX.as_bytes() })
+            .unwrap();
+        let mut blob = nonce.to_vec();
+        blob.extend(ct);
+        let enc1 = format!("{SYNC_ENC1_PREFIX}{}", base64::engine::general_purpose::STANDARD.encode(blob));
+        assert!(is_sealed(&enc1));
+        assert_eq!(decrypt_snapshot(&enc1, "old").unwrap(), "{\"x\":1}");
+
+        // ENC2: a different passphrase gets a different salt.
+        let salt_of = |s: &str| {
+            let b = base64::engine::general_purpose::STANDARD
+                .decode(s.strip_prefix(SYNC_ENC_PREFIX).unwrap())
+                .unwrap();
+            b[..SYNC_SALT_LEN].to_vec()
+        };
+        let a = encrypt_snapshot("{}", "pass-a").unwrap();
+        let b = encrypt_snapshot("{}", "pass-b").unwrap();
+        assert_ne!(salt_of(&a), salt_of(&b));
+        assert_eq!(decrypt_snapshot(&a, "pass-a").unwrap(), "{}");
     }
 
     #[test]

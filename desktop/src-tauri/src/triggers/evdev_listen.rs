@@ -109,7 +109,7 @@ fn spawn_reader(
     std::thread::spawn(move || {
         // Event names exist only for the debug log (listen.rs); skip the per-event
         // allocation entirely when debugging is off.
-        let debug = crate::debug_enabled();
+        let debug = crate::debug_typed_enabled();
         let mut buf = [0u8; RECORD_SIZE * 16];
         loop {
             match file.read(&mut buf) {

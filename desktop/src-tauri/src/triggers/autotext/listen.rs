@@ -482,7 +482,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
             // timestamp each echo so the injection worker knows when they've drained.
             if inj_flag.load(Ordering::SeqCst) {
                 if let EventType::KeyPress(k) = event.event_type {
-                    if crate::debug_enabled() {
+                    if crate::debug_typed_enabled() {
                         crate::debug_log(&format!("suppressed (injecting): {k:?}"));
                     }
                 }
@@ -495,7 +495,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
             }
             match event.event_type {
                 EventType::KeyPress(key) => {
-                    if crate::debug_enabled() {
+                    if crate::debug_typed_enabled() {
                         crate::debug_log(&format!(
                             "key {key:?} shift={shift} src={}",
                             event.name.as_deref().unwrap_or("?")

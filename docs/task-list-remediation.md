@@ -189,12 +189,12 @@ Data-loss and freeze bugs only. Nothing structural.
 - [ ] **3.5** Sync with no passphrase: redact sensitive bodies by default, and
   prompt for a passphrase during first sync setup (`sync.rs:356-360`) (S).
   *Depends on the owner's decision.*
-- [ ] **3.6** `PHRASEXP-ENC2` format with a random 16-byte salt in the header; keep
+- [x] **3.6** `PHRASEXP-ENC2` format with a random 16-byte salt in the header; keep
   reading `ENC1` (`sync.rs:139-176`) (S). *Test:* ENC1 still decrypts.
-- [ ] **3.7** Percent-encode the DOI path segment (`domain/citation.rs:158`) (XS)
+- [x] **3.7** Percent-encode the DOI path segment (`domain/citation.rs:158`) (XS)
 - [x] **3.8** Crypto status fails closed (`available: false`) on IPC error
   (`desktop/src/lib/components/settings/featuresPanel.svelte:14`) (XS)
-- [ ] **3.9** Document `PHRASEXP_DEBUG`, and redact typed buffers unless it is set
+- [x] **3.9** Document `PHRASEXP_DEBUG`, and redact typed buffers unless it is set
   to `2` (`lib.rs:110`) (XS)
 
 ### Phase 4 — Observability (second half)

@@ -125,9 +125,24 @@ pub(crate) fn debug_log(msg: &str) {
 /// Whether `PHRASEXP_DEBUG=1` — lets hot-path call sites (per keystroke) skip
 /// building debug strings that `debug_log` would only discard.
 pub(crate) fn debug_enabled() -> bool {
+    debug_level() >= 1
+}
+
+/// `PHRASEXP_DEBUG=2`: also log what is typed (keys, the word buffer, spelling
+/// candidates). Level 1 traces the flow without the text itself, so a log shared for
+/// support doesn't carry passwords or messages typed while it was on.
+pub(crate) fn debug_typed_enabled() -> bool {
+    debug_level() >= 2
+}
+
+fn debug_level() -> u8 {
     use std::sync::OnceLock;
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("PHRASEXP_DEBUG").as_deref() == Ok("1"))
+    static LEVEL: OnceLock<u8> = OnceLock::new();
+    *LEVEL.get_or_init(|| match std::env::var("PHRASEXP_DEBUG").as_deref() {
+        Ok("2") => 2,
+        Ok("1") => 1,
+        _ => 0,
+    })
 }
 
 /// Background poller keeping `current_app` fresh (app-scoping + spellcheck exclude).

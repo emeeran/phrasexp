@@ -463,6 +463,20 @@ To run PhraseXp from a USB stick (database next to the executable):
 - Ensure AI is **enabled** in Settings with a valid **API key** and **base URL**. Check that your
   endpoint is reachable. AI macros require network access (unlike everything else in PhraseXp).
 
+### Finding out what went wrong (log file and debug mode)
+- PhraseXp writes errors to a log file, even while it runs hidden in the tray:
+  - Linux: `~/.local/share/com.phrasexp.app/logs/phrasexp.log`
+  - macOS: `~/Library/Application Support/com.phrasexp.app/logs/phrasexp.log`
+  - Windows: `%APPDATA%\com.phrasexp.app\logs\phrasexp.log`
+  - Portable mode: `logs/` next to the executable.
+  It rotates at 1 MB and keeps two older files.
+- For a detailed trace, start PhraseXp from a terminal with a debug level:
+  - `PHRASEXP_DEBUG=1 phrasexp` traces matches, injections and popups **without** the text
+    you type. This is safe to share.
+  - `PHRASEXP_DEBUG=2 phrasexp` also logs every key, the typed word buffer and spelling
+    candidates. Use it only while reproducing a problem, and don't type passwords while it's on.
+    Delete the log afterwards if you've typed anything private.
+
 ---
 
 ## 17. Privacy & Security
