@@ -463,6 +463,10 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
         let mut alt = false;
         let mut meta = false;
         let mut last_correction: Option<(String, String)> = None; // (original, corrected)
+        // Left-arrow undo is only safe as the very next key, soon after the correction:
+        // it backspaces over "corrected " assuming the caret is still right after it.
+        let mut last_correction_at: Option<std::time::Instant> = None;
+        let mut keys_since_correction: u32 = 0;
         let mut correction_undone = false;
         // 1.4 delimiter mode: a matched delayed abbreviation parked until the next
         // key is (or isn't) a delimiter. Single-threaded listener — plain local.
@@ -591,9 +595,11 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     if ctrl || alt || meta {
                         return; // part of a keyboard shortcut, not typing
                     }
+                    let correction_fresh = undo_is_fresh(keys_since_correction, last_correction_at);
+                    keys_since_correction = keys_since_correction.saturating_add(1);
                     // Tier 1D: undo the last spellcheck correction on the first Left arrow after it.
-                    // (Backspace is left as normal editing.)
-                    if key == Key::LeftArrow {
+                    // (Backspace is left as normal editing.) Stale → Left is just Left.
+                    if key == Key::LeftArrow && correction_fresh {
                         if let Some((ref orig, ref corrected)) = last_correction {
                             let erase_count = corrected.chars().count() + 1;
                             let orig_owned = orig.clone();
@@ -801,6 +807,8 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                 if let Some((orig, corrected_word)) = corrected {
                                     // Store (original, corrected) for undo support.
                                     last_correction = Some((orig, corrected_word));
+                                    last_correction_at = Some(std::time::Instant::now());
+                                    keys_since_correction = 0;
                                     correction_undone = false;
                                 } else if correction_undone {
                                     // User backspaced after a correction, then typed a new word.
@@ -890,6 +898,16 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
     }
 }
 
+/// How long after a spellcheck correction a Left arrow still means "undo it".
+const UNDO_WINDOW: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Left-arrow undo applies only to the very next key after a correction, within
+/// [`UNDO_WINDOW`]. Later, the caret may be anywhere and the undo's backspaces would
+/// erase whatever text now sits before it.
+fn undo_is_fresh(keys_since: u32, at: Option<std::time::Instant>) -> bool {
+    keys_since == 0 && at.is_some_and(|t| t.elapsed() < UNDO_WINDOW)
+}
+
 /// Run an injection on a worker thread with echo suppression. Sets the flag, resets the
 /// echo timer, spawns a thread that runs `inject`, then waits for the echoed keystrokes
 /// (XRecord) to arrive and go quiet before clearing the flag. This keeps the listener
@@ -921,6 +939,18 @@ mod tests {
 
     // App hotkey chords: parse + listener match. The delivery half (which thread
     // fires, where) is OS-bound and covered by manual smoke testing instead.
+
+    #[test]
+    fn correction_undo_is_only_fresh_for_the_next_key_soon_after() {
+        let now = std::time::Instant::now();
+        assert!(undo_is_fresh(0, Some(now)));
+        assert!(!undo_is_fresh(1, Some(now)), "another key was typed since");
+        assert!(!undo_is_fresh(0, None));
+        let old = now.checked_sub(UNDO_WINDOW + std::time::Duration::from_secs(1));
+        if let Some(old) = old {
+            assert!(!undo_is_fresh(0, Some(old)), "too long ago");
+        }
+    }
 
     #[test]
     fn app_chord_parse_and_match() {

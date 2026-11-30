@@ -422,16 +422,18 @@ pub fn deliver_chunks(
     let result = (|| -> DomainResult<()> {
         // {cursor} semantics: the next text chunk after a Cursor marker is delivered,
         // then the caret moves back to the marker by Left-pressing its char count.
-        let mut cursor_pending = false;
+        // The count covers ALL text after the marker: moving back after only the next
+        // chunk put any later chunk (split off by a {delay}) at the marker instead of the
+        // end. A trailing marker counts 0 → no move (the caret is already there).
+        // Markdown delivered as HTML: the count is the plain-text length — approximate
+        // by design (documented best-effort).
+        let mut cursor_tail: Option<usize> = None;
         for chunk in chunks {
             match chunk {
                 OutChunk::Text(text) => {
                     deliver_text(injector, content_type, text)?;
-                    if cursor_pending {
-                        cursor_pending = false;
-                        // Markdown delivered as HTML: the count is the plain-text
-                        // length — approximate by design (documented best-effort).
-                        injector.move_left(text.chars().count())?;
+                    if let Some(n) = cursor_tail.as_mut() {
+                        *n += text.chars().count();
                     }
                 }
                 OutChunk::Image(path) => injector.paste_image(path)?,
@@ -440,8 +442,11 @@ pub fn deliver_chunks(
                         (*ms).clamp(0, 5000) as u64
                     ));
                 }
-                OutChunk::Cursor => cursor_pending = true,
+                OutChunk::Cursor => cursor_tail = Some(0),
             }
+        }
+        if let Some(n) = cursor_tail.filter(|n| *n > 0) {
+            injector.move_left(n)?;
         }
         Ok(())
     })();
@@ -756,6 +761,30 @@ pub(crate) mod test_injector {
             chunks,
             vec![crate::domain::models::OutChunk::Text("once".into())]
         );
+    }
+
+    #[test]
+    fn cursor_counts_all_text_after_it_and_trailing_cursor_is_a_noop() {
+        use crate::domain::models::OutChunk;
+        let inj = RecordingInjector::new();
+        deliver_chunks(
+            &inj,
+            ContentType::Plain,
+            &[
+                OutChunk::Text("Hi ".into()),
+                OutChunk::Cursor,
+                OutChunk::Text("ab".into()),
+                OutChunk::Delay(0),
+                OutChunk::Text("cde".into()),
+            ],
+        )
+        .unwrap();
+        assert_eq!(inj.snapshot().last().map(String::as_str), Some("move_left(5)"));
+
+        let inj = RecordingInjector::new();
+        deliver_chunks(&inj, ContentType::Plain, &[OutChunk::Text("end".into()), OutChunk::Cursor])
+            .unwrap();
+        assert!(!inj.snapshot().iter().any(|c| c.starts_with("move_left")));
     }
 
     #[test]

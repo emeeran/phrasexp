@@ -718,6 +718,10 @@ pub struct ClipboardEntry {
     pub captured_at: String,
 }
 
+/// Longest literal abbreviation (in UTF-8 bytes) that can trigger: the listener keeps
+/// only this many bytes of typed text (`MAX_BUFFER` in triggers/autotext/listen.rs must stay ≥ this).
+pub const MAX_ABBREVIATION_LEN: usize = 64;
+
 impl Phrase {
     pub fn validate(&self) -> DomainResult<()> {
         if self.body.is_empty() {
@@ -736,6 +740,38 @@ impl Phrase {
         }
         for t in &self.triggers {
             t.validate()?;
+        }
+        self.validate_abbreviations()?;
+        Ok(())
+    }
+
+    /// Reject abbreviations that can never fire, instead of saving them silently:
+    /// literal ones longer than the listener's typed-keys buffer, and regex ones that
+    /// don't compile (they used to be dropped without a word at index build).
+    fn validate_abbreviations(&self) -> DomainResult<()> {
+        let is_regex = self
+            .triggers
+            .iter()
+            .any(|t| t.kind == TriggerType::Autotext && t.regex);
+        let abbrs = self
+            .abbreviation
+            .iter()
+            .chain(self.triggers.iter().filter_map(|t| t.abbreviation.as_ref()))
+            .filter(|a| !a.is_empty());
+        for a in abbrs {
+            if is_regex {
+                if let Err(e) = regex::Regex::new(a) {
+                    return Err(DomainError::Validation(format!(
+                        "regex abbreviation {a:?} is invalid: {e}"
+                    )));
+                }
+            } else if a.len() > MAX_ABBREVIATION_LEN {
+                // Bytes, matching the listener buffer's cap (non-ASCII counts 2–4 each).
+                return Err(DomainError::Validation(format!(
+                    "abbreviation is too long ({} bytes; the maximum is {MAX_ABBREVIATION_LEN})",
+                    a.len()
+                )));
+            }
         }
         Ok(())
     }
@@ -1136,6 +1172,39 @@ mod ai_action_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validate_rejects_abbreviations_that_can_never_fire() {
+        let mk = |abbr: &str, regex: bool| Phrase {
+            id: "p".into(),
+            folder_id: "f".into(),
+            name: "n".into(),
+            abbreviation: Some(abbr.into()),
+            content_type: ContentType::Plain,
+            body: vec![Segment::Text { text: "x".into() }],
+            triggers: vec![TriggerBinding {
+                kind: TriggerType::Autotext,
+                abbreviation: Some(abbr.into()),
+                key: None,
+                regex,
+                execute: Default::default(),
+            }],
+            sensitive: false,
+            app_scope: None,
+            expanded_count: 0,
+            last_used_at: None,
+            case_mode: Default::default(),
+            created_at: String::new(),
+            updated_at: String::new(),
+            deleted_at: None,
+            tags: Vec::new(),
+        };
+        assert!(mk(";sig", false).validate().is_ok());
+        assert!(mk(&"a".repeat(MAX_ABBREVIATION_LEN), false).validate().is_ok());
+        assert!(mk(&"a".repeat(MAX_ABBREVIATION_LEN + 1), false).validate().is_err());
+        assert!(mk(r"\d+x", true).validate().is_ok());
+        assert!(mk("(unclosed", true).validate().is_err());
+    }
 
     #[test]
     fn untrusted_macro_detection_covers_shell_file_env() {

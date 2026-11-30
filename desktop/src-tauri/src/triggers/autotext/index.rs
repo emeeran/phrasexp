@@ -116,8 +116,11 @@ impl AbbrevIndex {
                 phrase_cache.insert(p.id.clone(), std::sync::Arc::new(p.clone()));
             }
             if is_regex {
-                if let Ok(re) = regex::Regex::new(abbr) {
-                    regexes.push((re, p.id.clone()));
+                match regex::Regex::new(abbr) {
+                    Ok(re) => regexes.push((re, p.id.clone())),
+                    // Saves validate the pattern now; a bad one can still arrive from
+                    // an older DB row — say so instead of dropping it silently.
+                    Err(e) => eprintln!("[phrasexp] skipping invalid regex abbreviation {abbr:?}: {e}"),
                 }
             } else {
                 literals.entry(abbr.clone()).or_default().push(p.id.clone());

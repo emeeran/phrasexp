@@ -66,7 +66,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   path that runs on all outcomes once `set` succeeded. Related: only clipboard *text* is
   saved (images destroyed), and a sensitive phrase sits in clipboard-manager history
   (inject.rs:244-259, lib.rs:210-263). *(ops + security)*
-- [ ] `triggers/autotext/listen.rs:582-614` — stale-correction undo: pressing Left arrow
+- [x] `triggers/autotext/listen.rs:582-614` — stale-correction undo: pressing Left arrow
   long after a silent correction backspaces over whatever text now sits at the caret. Add a
   recency/keystroke-staleness bound. *(correctness)*
 - [x] `triggers/autotext/expand.rs:393-422` + `listen.rs:478-486` — echo-suppression drops
@@ -134,11 +134,11 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 ## Low
 
 - **FIXED** — `update_phrase` returns pre-update `updated_at` (commands.rs:172-174).
-- Trailing `{cursor}` chunk with no following text is ignored (inject.rs:334-353).
-- Abbreviations > 64 chars can never fire (buffer cap, no validate() limit);
+- **FIXED** — Trailing `{cursor}` chunk with no following text is ignored (inject.rs:334-353).
+- **FIXED** — Abbreviations > 64 chars can never fire (buffer cap, no validate() limit);
   `key_to_char` is US-layout only — unmapped keys clear the buffer silently (models.rs:533,
   listen.rs:23).
-- Invalid regex abbreviations silently dropped at index build (index.rs:90), untested.
+- **FIXED** — Invalid regex abbreviations silently dropped at index build (index.rs:90), untested.
 - **FIXED** — evdev `opened` set never prunes dead nodes (suspend/resume renumbering).
 - `spellcheck_learned` table + ignore list unbounded (user-paced; contrast
   MAX_PHRASE_VERSIONS=50). `clipboard_max_entries = 0` is an advertised unbounded history.

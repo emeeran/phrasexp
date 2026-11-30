@@ -134,14 +134,14 @@ Data-loss and freeze bugs only. Nothing structural.
   reader exits (`triggers/evdev_listen.rs:57-68,140-152`) (S)
 - [ ] **2.9** Tray Quit: set a shutdown flag, drain the worker and sync for up to
   2 s, then exit (`lib.rs:805`) (S)
-- [ ] **2.11** Stale-correction undo: clear `last_correction` on the next
+- [x] **2.11** Stale-correction undo: clear `last_correction` on the next
   word/keystroke, and add a 5 s recency bound (`triggers/autotext/listen.rs:595-631`) (XS).
   *Test:* Left arrow after another word does nothing.
-- [ ] **2.12** Honour a trailing `{cursor}` at the end of the chunks
+- [x] **2.12** Honour a trailing `{cursor}` at the end of the chunks
   (`triggers/inject.rs:398-425`) (XS)
-- [ ] **2.13** `validate()` rejects abbreviations longer than 64 characters with a
+- [x] **2.13** `validate()` rejects abbreviations longer than 64 characters with a
   clear message (`domain/models.rs`) (XS)
-- [ ] **2.14** Reject invalid regex abbreviations on save, and log them at index
+- [x] **2.14** Reject invalid regex abbreviations on save, and log them at index
   build (`triggers/autotext/index.rs:119`) (XS). *Test included.*
 - [ ] **2.15** `ClipboardGuard`: snapshot text and image, restore on `Drop`; use it
   in paste injection (`triggers/inject.rs:302-310`) (S).
