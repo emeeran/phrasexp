@@ -39,6 +39,23 @@ pub trait Injector: Send + Sync {
     /// Move the caret right `n` characters — collapses an active selection to its end
     /// (selection-AI "insert": keep the original, paste the rewrite after it).
     fn move_right(&self, n: usize) -> DomainResult<()>;
+    /// Tap a named non-printing key (re-emitting a Return/Tab delimiter). Default goes
+    /// through enigo; backends that can't use enigo (ydotool/Wayland) override it.
+    fn tap_key(&self, key: NamedKey) -> DomainResult<()> {
+        let mut enigo = enigo()?;
+        let k = match key {
+            NamedKey::Return => Key::Return,
+            NamedKey::Tab => Key::Tab,
+        };
+        enigo.key(k, Click).map_err(enigo_err)
+    }
+}
+
+/// Non-printing keys the expansion engine needs to re-emit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NamedKey {
+    Return,
+    Tab,
 }
 
 /// Windows, macOS, Linux-X11 (enigo uses X11/XTest on Linux).
@@ -210,6 +227,14 @@ impl Injector for YdotoolInjector {
     fn copy_selection(&self) -> DomainResult<()> {
         // Ctrl+C via ydotool (29=LeftCtrl, 46=c).
         ydotool_key("29:1 46:1 46:0 29:0")
+    }
+
+    fn tap_key(&self, key: NamedKey) -> DomainResult<()> {
+        // KEY_ENTER = 28, KEY_TAB = 15.
+        ydotool_key(match key {
+            NamedKey::Return => "28:1 28:0",
+            NamedKey::Tab => "15:1 15:0",
+        })
     }
 
     fn move_left(&self, n: usize) -> DomainResult<()> {
@@ -553,6 +578,10 @@ pub(crate) mod test_injector {
             Ok(())
         }
         fn paste_image(&self, _path: &str) -> DomainResult<()> {
+            Ok(())
+        }
+        fn tap_key(&self, key: super::NamedKey) -> DomainResult<()> {
+            self.record(format!("tap_key({key:?})"));
             Ok(())
         }
         fn copy_selection(&self) -> DomainResult<()> {

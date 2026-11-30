@@ -56,7 +56,7 @@ Data-loss and freeze bugs only. Nothing structural.
   with the same deadline, and kill the whole group on timeout
   (`domain/expand.rs:138-153`) (S).
   *Test:* `sleep 30 & echo hi` returns `hi` in under 1 s.
-- [ ] **2.10** Carry the real delimiter key (Tab vs Return) through delayed mode and
+- [x] **2.10** Carry the real delimiter key (Tab vs Return) through delayed mode and
   re-emit it through the active injector (`triggers/autotext/listen.rs:645-650`,
   `triggers/autotext/expand.rs:417-421`) (XS).
   *Test:* a Tab delimiter re-emits Tab.

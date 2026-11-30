@@ -273,7 +273,7 @@ pub(super) fn maybe_expand(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn fire_delayed(
     pending: &PendingMatch,
-    delim_char: Option<char>, // Some(c) for printable delimiters, None for Return/Tab
+    delim: Delim,
     buffer: &mut String,
     idx: &Mutex<AbbrevIndex>,
     db: &Db,
@@ -333,7 +333,7 @@ pub(super) fn fire_delayed(
         let case_adapt_on = case_adapt_flag.load(Ordering::Relaxed);
         let case_mode = phrase.case_mode;
         let abbr_owned = abbr.clone();
-        let delim = delim_char;
+        
         let flag = inj_flag.clone();
         let le = last_echo.clone();
         buffer.clear();
@@ -389,7 +389,7 @@ pub(super) fn fire_delayed(
     let phrase_id = phrase.id.clone();
     let flag = inj_flag.clone();
     let le = last_echo.clone();
-    let delim = delim_char;
+    
     let db_arc = state.db.clone();
     let inj_sync = state.injector.clone();
     std::thread::spawn(move || {
@@ -405,23 +405,22 @@ pub(super) fn fire_delayed(
     });
 }
 
-/// Re-type the delimiter that fired a delayed expansion. Printable delimiters are
-/// typed directly. Return/Tab (None) go through a fresh enigo key tap — the
-/// Injector trait has no key-press method and typing a newline via type_text is
-/// not equivalent in every app.
-fn retype_delimiter(inj: &Arc<dyn Injector>, delim: Option<char>) {
-    match delim {
-        Some(c) => {
-            crate::triggers::inject::log_if_err(inj.type_text(&c.to_string()), "retype delimiter");
-        }
-        None => {
-            use enigo::{Key, Keyboard};
-            if let Ok(mut e) = crate::triggers::inject::enigo() {
-                let _ = e.key(Key::Return, enigo::Direction::Press);
-                let _ = e.key(Key::Return, enigo::Direction::Release);
-            }
-        }
-    }
+/// The delimiter that fired a delayed expansion: a printable char, or a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Delim {
+    Char(char),
+    Key(crate::triggers::inject::NamedKey),
+}
+
+/// Re-type the delimiter that fired a delayed expansion, through the active injector
+/// (so ydotool works on Wayland). Tab used to be re-emitted as Return — submitting
+/// forms — via a raw enigo tap that also bypassed ydotool.
+pub(super) fn retype_delimiter(inj: &Arc<dyn Injector>, delim: Delim) {
+    let r = match delim {
+        Delim::Char(c) => inj.type_text(&c.to_string()),
+        Delim::Key(k) => inj.tap_key(k),
+    };
+    crate::triggers::inject::log_if_err(r, "retype delimiter");
 }
 
 /// Wait for injected echoes to quiesce, then clear the suppression flag
@@ -468,6 +467,20 @@ pub(super) fn quiet_clear(
 mod tests {
     use super::*;
     use crate::triggers::autotext::index::phrase;
+
+    #[test]
+    fn delimiter_keys_are_retyped_as_themselves() {
+        use crate::triggers::inject::{test_injector::RecordingInjector, NamedKey};
+        let rec = Arc::new(RecordingInjector::new());
+        let inj: Arc<dyn Injector> = rec.clone();
+        retype_delimiter(&inj, Delim::Key(NamedKey::Tab));
+        retype_delimiter(&inj, Delim::Key(NamedKey::Return));
+        retype_delimiter(&inj, Delim::Char(','));
+        assert_eq!(
+            rec.snapshot(),
+            vec!["tap_key(Tab)", "tap_key(Return)", "type_text(\",\")"]
+        );
+    }
 
     #[test]
     fn inputform_detected() {

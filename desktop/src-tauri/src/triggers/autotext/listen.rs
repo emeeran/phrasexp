@@ -12,6 +12,7 @@ use crate::db::Db;
 use crate::triggers::Injector;
 
 use super::expand::{
+    Delim,
     fire_delayed, maybe_expand, quiet_clear, transition_pending, PendingAction, PendingMatch,
 };
 use super::index::AbbrevIndex;
@@ -645,9 +646,14 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     if pending.is_some() && matches!(key, Key::Return | Key::Tab) {
                         let p = pending.take().unwrap();
                         if en_live && !title_excluded(&cur, &atx_ex) && buffer.ends_with(&p.abbr) {
+                            let delim = if key == Key::Tab {
+                                Delim::Key(crate::triggers::inject::NamedKey::Tab)
+                            } else {
+                                Delim::Key(crate::triggers::inject::NamedKey::Return)
+                            };
                             fire_delayed(
                                 &p,
-                                None,
+                                delim,
                                 &mut buffer,
                                 &idx,
                                 &database,
@@ -675,7 +681,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                 {
                                     fire_delayed(
                                         &p,
-                                        Some(delim),
+                                        Delim::Char(delim),
                                         &mut buffer,
                                         &idx,
                                         &database,
