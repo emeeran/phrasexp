@@ -119,7 +119,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   failure kills history permanently with stderr only.
 - `commands.rs:1742,1747` — `grab_keyboard` eprintlns bypass the debug_log facility (the
   success line is pure leftover noise).
-- `desktop/package-lock.json:3` — root version stale at `1.3.1` (package.json says 1.7.0):
+- **FIXED** — `desktop/package-lock.json:3` — root version stale at `1.3.1` (package.json says 1.7.0):
   lockfile not regenerated since the bump; re-run `npm install`.
 - `src/lib/components/popup/Popup.svelte` + `PopupAi.svelte` — the AI-options UI layer has
   no component tests (parser is well tested; consumer isn't). Needs

@@ -3022,7 +3022,7 @@ dependencies = [
 
 [[package]]
 name = "phrasexp"
-version = "1.10.0"
+version = "1.10.1"
 dependencies = [
  "aes-gcm",
  "arboard",

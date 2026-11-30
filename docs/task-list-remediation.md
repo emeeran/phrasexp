@@ -60,7 +60,7 @@ Data-loss and freeze bugs only. Nothing structural.
   re-emit it through the active injector (`triggers/autotext/listen.rs:645-650`,
   `triggers/autotext/expand.rs:417-421`) (XS).
   *Test:* a Tab delimiter re-emits Tab.
-- [ ] Bump the version to 1.10.1, update the changelog, tag.
+- [x] Bump the version to 1.10.1, update the changelog (tag not pushed — owner cuts the release).
 
 ---
 
@@ -71,7 +71,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [ ] **0.2** `android.yml`: `cargo clippy -D warnings` for `core/` (XS)
 - [ ] **0.3** Coverage reporting: `cargo llvm-cov` (Linux job) and
   `vitest --coverage`, report only (XS)
-- [ ] **0.4** Regenerate `desktop/package-lock.json` (its root version says 1.3.1) (XS)
+- [x] **0.4** Regenerate `desktop/package-lock.json` (its root version says 1.3.1) (XS)
 - [ ] **0.5** `.gitattributes` `export-ignore` for `AUDIT.md`, `.pipeline/`,
   `trash2review/` (XS)
 
