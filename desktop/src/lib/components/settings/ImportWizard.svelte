@@ -17,6 +17,7 @@
   let fileText = $state("");
   let importing = $state(false);
   let targetFolder = $state<string | null>(null);
+  let fileInput: HTMLInputElement | undefined = $state();
 
   interface PreviewRow {
     trigger: string;
@@ -112,7 +113,7 @@
 <button onclick={() => openWizard("atext")}>⭱ aText</button>
 <button onclick={() => openWizard("textexpander")}>⭱ TextExpander</button>
 <button onclick={() => openWizard("espanso")}>⭱ Espanso</button>
-<input type="file" style="display:none" onchange={onFilePicked}
+<input type="file" style="display:none" bind:this={fileInput} onchange={onFilePicked}
   accept={fmt === "json" ? ".json"
     : fmt === "csv" ? ".csv,text/csv"
     : fmt === "ahk" ? ".ahk,.txt"
@@ -136,7 +137,7 @@
         {#if fmt === "textexpander"}TextExpander CSV export — <code>abbreviation,snippet,label</code> columns. Imported directly (no preview).{/if}
         {#if fmt === "espanso"}Espanso matches YAML — literal <code>trigger</code>/<code>replace</code> pairs; forms and script vars are skipped. Imported directly (no preview).{/if}
       </p>
-      <button class="primary" onclick={() => document.querySelector<HTMLInputElement>(".wizard input[type=file]")?.click()}>
+      <button class="primary" onclick={() => fileInput?.click()}>
         Choose file…
       </button>
     {:else}
