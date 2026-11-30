@@ -393,8 +393,29 @@ impl Db {
                 "folder {id} still contains active phrases"
             )));
         }
-        conn.execute("DELETE FROM folders WHERE id = ?1", params![id])
+        if row_exists(&conn, "SELECT 1 FROM folders WHERE parent_id = ?1 LIMIT 1", id)? {
+            return Err(DomainError::FolderNotEmpty(format!(
+                "folder {id} still contains subfolders"
+            )));
+        }
+        // Tombstoned phrases still reference the folder (FK on), so a folder the user
+        // emptied used to fail with a raw "FOREIGN KEY constraint failed". Purge them
+        // with their version history in the same transaction as the folder delete.
+        let tx = conn.unchecked_transaction().map_err(db_err)?;
+        tx.execute(
+            "DELETE FROM phrase_versions WHERE phrase_id IN \
+             (SELECT id FROM phrases WHERE folder_id = ?1 AND deleted_at IS NOT NULL)",
+            params![id],
+        )
+        .map_err(db_err)?;
+        tx.execute(
+            "DELETE FROM phrases WHERE folder_id = ?1 AND deleted_at IS NOT NULL",
+            params![id],
+        )
+        .map_err(db_err)?;
+        tx.execute("DELETE FROM folders WHERE id = ?1", params![id])
             .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
         Ok(true)
     }
 
@@ -1889,6 +1910,35 @@ mod tests {
             key: None,
         };
         assert!(db.resolve(&trig).unwrap().is_none());
+    }
+
+    #[test]
+    fn delete_folder_with_only_deleted_phrases_succeeds() {
+        let db = db();
+        let f = new_folder(&db, "Old");
+        let p = new_phrase(&db, &f.id, "A", vec![Segment::Text { text: "x".into() }]);
+        db.soft_delete_phrase(&p.id).unwrap();
+        assert!(db.delete_folder(&f.id).unwrap(), "emptied folder must delete");
+        assert!(db.get_phrase(&p.id).unwrap().is_none());
+    }
+
+    #[test]
+    fn delete_folder_refuses_active_phrases_and_subfolders() {
+        let db = db();
+        let f = new_folder(&db, "Parent");
+        new_phrase(&db, &f.id, "A", vec![Segment::Text { text: "x".into() }]);
+        assert!(matches!(db.delete_folder(&f.id), Err(DomainError::FolderNotEmpty(_))));
+
+        let g = new_folder(&db, "P2");
+        db.create_folder(&Folder {
+            id: "child".into(),
+            name: "Child".into(),
+            parent_id: Some(g.id.clone()),
+            created_at: now_iso(),
+            enabled: true,
+        })
+        .unwrap();
+        assert!(matches!(db.delete_folder(&g.id), Err(DomainError::FolderNotEmpty(_))));
     }
 
     #[test]

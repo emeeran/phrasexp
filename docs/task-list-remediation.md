@@ -28,7 +28,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **1.1** `update_phrase` SQL writes `folder_id` (`db/repo.rs:686`); validate that
   the target folder exists (XS).
   *Test:* update with a new folder, then `get_phrase` returns the new folder.
-- [ ] **1.3** `delete_folder` with only deleted phrases inside: in one transaction,
+- [x] **1.3** `delete_folder` with only deleted phrases inside: in one transaction,
   hard-delete those tombstones (or re-home them to Inbox), then delete the folder
   (`db/repo.rs:385-397`) (XS).
   *Test:* create, delete phrase, delete folder → Ok.
