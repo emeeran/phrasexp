@@ -6,6 +6,8 @@ mod domain;
 mod hotkey;
 mod notify;
 mod platform;
+#[cfg(target_os = "linux")]
+mod platform_setup;
 mod supervise;
 mod sync;
 mod triggers;
@@ -1026,6 +1028,8 @@ pub fn run() {
             commands::crypto_reset_key,
             commands::ai_dismiss_selection,
             commands::diagnostics,
+            commands::setup_check,
+            commands::test_injection,
             commands::apply_correction,
             commands::delete_offer_word,
             commands::spellcheck_ignore_word,

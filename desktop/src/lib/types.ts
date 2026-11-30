@@ -274,6 +274,20 @@ export interface SyncReport {
   stored: number;
 }
 
+/** One prerequisite from the Linux setup check (`setup_check`). */
+export interface SetupCheck {
+  id: string;
+  label: string;
+  ok: boolean;
+  optional: boolean;
+  detail: string;
+  fix: string | null;
+}
+export interface SetupReport {
+  session: string;
+  checks: SetupCheck[];
+}
+
 /** Settings → About → Diagnostics (from the `diagnostics` command). */
 export interface Diagnostics {
   version: string;

@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AutotextStatus,
   Diagnostics,
+  SetupReport,
   AiAction,
   ClipboardEntry,
   ExpandResponse,
@@ -119,6 +120,8 @@ export const api = {
   // Silent autotext listener status + toggle.
   autotextStatus: () => invoke<AutotextStatus>("autotext_status"),
   diagnostics: () => invoke<Diagnostics>("diagnostics"),
+  setupCheck: () => invoke<SetupReport>("setup_check"),
+  testInjection: (delayMs = 3000) => invoke<void>("test_injection", { delayMs }),
   applyCorrection: (corrected: string) => invoke<boolean>("apply_correction", { corrected }),
   deleteOfferWord: () => invoke<boolean>("delete_offer_word"),
   spellcheckIgnoreWord: (word: string) => invoke<void>("spellcheck_ignore_word", { word }),

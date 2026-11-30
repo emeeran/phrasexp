@@ -262,3 +262,32 @@ pub fn release_keyboard(app: tauri::AppHandle) {
         }
     });
 }
+
+/// Linux setup check (7.6): each prerequisite for reading keys and typing, with the
+/// command that fixes it. Empty on other platforms.
+#[tauri::command]
+pub fn setup_check() -> serde_json::Value {
+    #[cfg(target_os = "linux")]
+    {
+        serde_json::to_value(crate::platform_setup::run()).unwrap_or_default()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        serde_json::json!({ "session": std::env::consts::OS, "checks": [] })
+    }
+}
+
+/// Type a short test line into whatever has focus, after `delay_ms` so the user can
+/// click into a text field first. Proves the injection path end to end.
+#[tauri::command]
+pub fn test_injection(state: State<'_, AppState>, delay_ms: Option<u64>) {
+    let inj = state.injector.clone();
+    let delay = std::time::Duration::from_millis(delay_ms.unwrap_or(3000).min(10_000));
+    std::thread::spawn(move || {
+        std::thread::sleep(delay);
+        crate::triggers::inject::log_if_err(
+            inj.type_text("PhraseXp can type here ✓"),
+            "test injection",
+        );
+    });
+}

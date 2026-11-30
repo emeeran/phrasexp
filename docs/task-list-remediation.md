@@ -233,7 +233,7 @@ Data-loss and freeze bugs only. Nothing structural.
   Linux, `ToUnicodeEx` on Windows, `UCKeyTranslate` on macOS) instead of
   `key_to_char` (`triggers/autotext/listen.rs:306`); keep keycodes for hotkeys (M).
   *Test:* AZERTY/QWERTZ fixtures.
-- [ ] **7.6** Wayland setup wizard: detect the session type, check `/dev/uinput`
+- [x] **7.6** Wayland setup wizard: detect the session type, check `/dev/uinput`
   permissions and `ydotoold`, show copy-paste fixes and a test-expansion button (S)
 
 - [ ] Bump the version to 1.12.0, update the changelog, tag.

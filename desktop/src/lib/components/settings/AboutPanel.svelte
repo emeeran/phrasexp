@@ -4,7 +4,7 @@
   import { onMount } from "svelte";
 
   import { api } from "$lib/invoke";
-  import type { Diagnostics } from "$lib/types";
+  import type { Diagnostics, SetupReport } from "$lib/types";
 
   let appVersion = $state("…");
   onMount(async () => {
@@ -37,6 +37,23 @@
       ...d.log_tail,
     ].join("\n");
   }
+  // Setup check (7.6): each prerequisite for reading keys and typing on Linux, with
+  // the command that fixes a failing one.
+  let setup = $state<SetupReport | null>(null);
+  let countdown = $state(0);
+  async function runSetupCheck() {
+    setup = await api.setupCheck().catch(() => null);
+  }
+  async function testTyping() {
+    countdown = 3;
+    await api.testInjection(3000).catch(() => {});
+    const t = setInterval(() => {
+      countdown -= 1;
+      if (countdown <= 0) clearInterval(t);
+    }, 1000);
+  }
+  const copy = (text: string) => navigator.clipboard.writeText(text).catch(() => {});
+
   async function copyReport() {
     if (!diag) return;
     await navigator.clipboard.writeText(report(diag)).catch(() => {});
@@ -54,6 +71,39 @@
   <p class="about-credit">Developed by <strong>Dawnstar</strong></p>
   <a href="https://github.com/emeeran/phrasexp" target="_blank" rel="noopener">GitHub ↗</a>
 </div>
+
+<section class="card diag" aria-labelledby="setup-h">
+  <div class="card-h" id="setup-h">Setup check</div>
+  <p class="faint">Checks what PhraseXp needs to read your keystrokes and type expansions.</p>
+  <div class="row">
+    <button type="button" onclick={runSetupCheck}>{setup ? "Check again" : "Run setup check"}</button>
+    <button type="button" onclick={testTyping} disabled={countdown > 0}>
+      {countdown > 0 ? `Click into a text field… ${countdown}` : "Test typing"}
+    </button>
+  </div>
+  {#if setup}
+    {#if setup.checks.length === 0}
+      <p class="faint">Nothing to check on this system.</p>
+    {:else}
+      <p class="faint">Session: {setup.session}</p>
+      <ul class="checks">
+        {#each setup.checks as c (c.id)}
+          <li>
+            <span class:ok={c.ok} class:warn={!c.ok && !c.optional} class:faint={!c.ok && c.optional} aria-hidden="true">
+              {c.ok ? "✓" : c.optional ? "–" : "✗"}
+            </span>
+            <span class="sr-only">{c.ok ? "OK" : c.optional ? "Optional, missing" : "Problem"}:</span>
+            <strong>{c.label}</strong> — {c.detail}
+            {#if c.fix}
+              <pre class="fix">{c.fix}</pre>
+              <button type="button" class="tiny" onclick={() => copy(c.fix ?? "")}>Copy command</button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {/if}
+</section>
 
 <section class="card diag" aria-labelledby="diag-h">
   <div class="card-h" id="diag-h">Diagnostics</div>
@@ -90,4 +140,8 @@
   .diag .log { max-height: 240px; overflow: auto; font-size: var(--fs-xs); background: var(--surface-1); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
   .diag .warn { color: var(--warn, #c80); }
   .diag .row { display: flex; gap: 8px; }
+  .checks { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .checks .ok { color: var(--ok, #2a2); }
+  .fix { font-size: var(--fs-xs); background: var(--surface-1); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; margin: 4px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
