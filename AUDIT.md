@@ -93,7 +93,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 
 ## Medium
 
-- `domain/mod.rs:13` + `sync.rs:63` — LWW compares RFC-3339 strings with variable
+- **FIXED** — `domain/mod.rs:13` + `sync.rs:63` — LWW compares RFC-3339 strings with variable
   fractional precision; `.000` can beat a newer `.500` edit. Parse to `DateTime` instead.
 - `sync.rs:134-139` — remote child folder upserted before its parent → FK violation aborts
   the entire sync permanently for that snapshot.

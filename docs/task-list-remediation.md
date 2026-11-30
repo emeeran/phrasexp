@@ -96,7 +96,7 @@ Data-loss and freeze bugs only. Nothing structural.
   deletes, propagate them in sync, purge after 30 days (`sync.rs:313-318`,
   `db/repo.rs`) (M).
   *Test:* a folder deleted on A does not come back on A after syncing with B.
-- [ ] **1.14** LWW compares parsed `DateTime<Utc>`; normalise `now_iso()` to fixed
+- [x] **1.14** LWW compares parsed `DateTime<Utc>`; normalise `now_iso()` to fixed
   milliseconds with a `Z` suffix (`sync.rs:94`, `domain/mod.rs:13`) (S).
   *Tests:* `.000` vs `.500`, an equal-timestamp tie, tombstone vs tombstone.
 - [ ] **1.15** Apply remote folders parents-first in topological order; reject

@@ -73,7 +73,7 @@ pub(crate) fn read_snapshot_header(dir: &std::path::Path) -> SnapshotHeader {
 }
 
 /// Merge remote against local, last-writer-wins per phrase on `updated_at`
-/// (ISO-8601 strings compare correctly as plain text). Returns the phrases that
+/// (compared as parsed instants — see `ts_newer`; ties keep the local copy). Returns the phrases that
 /// must be applied to the local DB, the merged phrase set that belongs in the
 /// file, and the counts. Pure — unit-tested without a DB.
 fn merge_lww(remote: &[Phrase], local: &[Phrase]) -> (Vec<Phrase>, Vec<Phrase>, SyncReport) {
@@ -91,7 +91,7 @@ fn merge_lww(remote: &[Phrase], local: &[Phrase]) -> (Vec<Phrase>, Vec<Phrase>, 
                 merged.push(r.clone());
             }
             Some(l) => {
-                if r.updated_at.as_str() > l.updated_at.as_str() {
+                if crate::domain::ts_newer(&r.updated_at, &l.updated_at) {
                     if r.deleted_at.is_some() && l.deleted_at.is_none() {
                         report.deleted += 1;
                     } else if l.deleted_at.is_none() {
@@ -464,6 +464,31 @@ mod tests {
             updated_at: updated_at.into(),
             deleted_at: deleted.then(|| updated_at.into()),
         }
+    }
+
+    #[test]
+    fn lww_tie_keeps_local_and_mixed_formats_compare_as_instants() {
+        let local = vec![phrase("a", "2026-01-01T00:00:00.000Z", false)];
+        let tie = vec![phrase("a", "2026-01-01T00:00:00+00:00", false)];
+        let (apply, _, report) = merge_lww(&tie, &local);
+        assert!(apply.is_empty(), "equal instants: local wins");
+        assert_eq!(report, SyncReport::default());
+
+        // .500 is newer than .000 even though the text sorts the other way.
+        let newer = vec![phrase("a", "2026-01-01T00:00:00.500+00:00", false)];
+        let (apply, _, report) = merge_lww(&newer, &local);
+        assert_eq!(apply.len(), 1);
+        assert_eq!(report.updated, 1);
+    }
+
+    #[test]
+    fn tombstone_meeting_tombstone_applies_newer_without_counting() {
+        let local = vec![phrase("a", "2026-01-01T00:00:00Z", true)];
+        let remote = vec![phrase("a", "2026-01-02T00:00:00Z", true)];
+        let (apply, merged, report) = merge_lww(&remote, &local);
+        assert_eq!(apply.len(), 1);
+        assert_eq!(merged[0].updated_at, "2026-01-02T00:00:00Z");
+        assert_eq!((report.deleted, report.updated, report.imported), (0, 0, 0));
     }
 
     #[test]
