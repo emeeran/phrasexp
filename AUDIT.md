@@ -76,7 +76,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   callback kills that device's reader permanently (the rescan skips `opened` nodes —
   `evdev_listen.rs:60-69`) while `autotext_status` keeps reporting `running: true`
   (listen.rs:849 only runs on normal return). *(observability + ops)*
-- [ ] `commands.rs:1863-1869` — encrypt/decrypt-at-rest migration failure on the settings
+- [x] `commands.rs:1863-1869` — encrypt/decrypt-at-rest migration failure on the settings
   toggle is fully swallowed (`let _ =`), leaving a mixed plaintext/cipher library with a
   success toast. The startup path at least eprintlns; this one needs surfacing. *(Found by
   three auditors — observability, correctness, ops — high confidence.)*

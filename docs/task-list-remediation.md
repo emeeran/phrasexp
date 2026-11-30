@@ -88,7 +88,7 @@ Data-loss and freeze bugs only. Nothing structural.
   (`db/repo.rs:820-831`) (S)
 - [x] **1.7** One `Db::conn()` helper that tolerates poisoning; replace all 46
   `conn.lock().unwrap()` (`db/repo.rs`) (S)
-- [ ] **1.9** Encrypt-at-rest toggle: migrate in a transaction, propagate errors,
+- [x] **1.9** Encrypt-at-rest toggle: migrate in a transaction, propagate errors,
   and revert the setting on failure (`commands.rs:2087-2093`) (S)
 - [ ] **1.10** Key backup: export/import the key wrapped in a passphrase from
   Settings → Data (S). *Depends on the owner's decision on key-corruption UX.*

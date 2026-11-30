@@ -2137,10 +2137,22 @@ pub fn set_settings(
     // If the at-rest encryption toggle changed, re-migrate the library in one pass so
     // there's no mixed plaintext/cipher state. No-op when the keychain is unavailable.
     if prev_encrypt_at_rest != Some(saved.encrypt_at_rest) && state.db.crypto_available() {
-        if saved.encrypt_at_rest {
-            let _ = state.db.migrate_encrypt_at_rest();
+        // Each migration is one transaction, so a failure leaves the library as it was;
+        // put the toggle back too so the setting matches the data, and say so.
+        let migrated = if saved.encrypt_at_rest {
+            state.db.migrate_encrypt_at_rest()
         } else {
-            let _ = state.db.decrypt_at_rest();
+            state.db.decrypt_at_rest()
+        };
+        if let Err(e) = migrated {
+            let mut reverted = saved.clone();
+            reverted.encrypt_at_rest = !saved.encrypt_at_rest;
+            state.db.save_settings(&reverted)?;
+            return Err(DomainError::Validation(format!(
+                "could not {} the library — setting reverted: {e}",
+                if saved.encrypt_at_rest { "encrypt" } else { "decrypt" }
+            ))
+            .into());
         }
     }
 
