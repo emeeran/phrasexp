@@ -92,22 +92,22 @@ Data-loss and freeze bugs only. Nothing structural.
   and revert the setting on failure (`commands.rs:2087-2093`) (S)
 - [ ] **1.10** Key backup: export/import the key wrapped in a passphrase from
   Settings → Data (S). *Depends on the owner's decision on key-corruption UX.*
-- [ ] **1.13** Folder tombstones: add a migration for `folders.deleted_at`, use soft
+- [x] **1.13** Folder tombstones: add a migration for `folders.deleted_at`, use soft
   deletes, propagate them in sync, purge after 30 days (`sync.rs:313-318`,
   `db/repo.rs`) (M).
   *Test:* a folder deleted on A does not come back on A after syncing with B.
 - [x] **1.14** LWW compares parsed `DateTime<Utc>`; normalise `now_iso()` to fixed
   milliseconds with a `Z` suffix (`sync.rs:94`, `domain/mod.rs:13`) (S).
   *Tests:* `.000` vs `.500`, an equal-timestamp tie, tombstone vs tombstone.
-- [ ] **1.15** Apply remote folders parents-first in topological order; reject
+- [x] **1.15** Apply remote folders parents-first in topological order; reject
   cycles (`sync.rs:313-318`) (S).
   *Test:* a snapshot with the child listed before its parent applies cleanly.
-- [ ] **1.16** Validate the snapshot per row: skip and count bad phrases; reserve
+- [x] **1.16** Validate the snapshot per row: skip and count bad phrases; reserve
   "corrupt" for JSON that doesn't parse (`sync.rs:280-287,337-343`) (S).
   *Test:* one bad `content_type` row → the others apply and `skipped = 1`.
 - [ ] **1.18** Replace `let _ = rebuild_index(..)` with logging, a `phrase-error`
   event and a degraded status flag (`commands.rs:55,806`) (XS)
-- [ ] **1.19** Two-device convergence test covering edit, delete, move, folder
+- [x] **1.19** Two-device convergence test covering edit, delete, move, folder
   delete and a passphrase change (`sync.rs` tests) (S)
 
 ### Phase 2 — Expansion engine

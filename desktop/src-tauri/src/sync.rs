@@ -41,6 +41,93 @@ struct SyncSnapshot {
     exported_at: String,
     folders: Vec<Folder>,
     phrases: Vec<Phrase>,
+    /// Folder tombstones, so a folder deleted on one device isn't re-created by the
+    /// others. Absent in snapshots from older builds (they ignore it on read).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    deleted_folders: Vec<FolderTombstone>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+struct FolderTombstone {
+    id: String,
+    deleted_at: String,
+}
+
+/// Read form of the snapshot: rows stay raw JSON so one row this build can't parse
+/// (a newer `content_type`, a hand edit) is skipped and preserved instead of making
+/// the whole file "corrupt" and stalling sync until someone edits it by hand.
+#[derive(Debug, Deserialize)]
+struct RawSnapshot {
+    folders: Vec<serde_json::Value>,
+    phrases: Vec<serde_json::Value>,
+    #[serde(default)]
+    deleted_folders: Vec<FolderTombstone>,
+}
+
+/// Tombstones older than this are dropped: by then every active device has synced.
+const FOLDER_TOMBSTONE_TTL_DAYS: i64 = 30;
+
+/// Parse a snapshot row by row. Returns the parsed folders and phrases, plus the raw
+/// phrase rows that didn't parse (written back untouched so a newer device's data
+/// isn't destroyed by an older one) and how many rows were skipped.
+fn parse_snapshot_rows(
+    raw: RawSnapshot,
+) -> (Vec<Folder>, Vec<Phrase>, Vec<serde_json::Value>, Vec<FolderTombstone>, usize) {
+    let mut skipped = 0;
+    let mut folders = Vec::new();
+    for v in raw.folders {
+        match serde_json::from_value::<Folder>(v) {
+            Ok(f) => folders.push(f),
+            Err(e) => {
+                crate::debug_log(&format!("sync: skipping unreadable folder row: {e}"));
+                skipped += 1;
+            }
+        }
+    }
+    let mut phrases = Vec::new();
+    let mut opaque = Vec::new();
+    for v in raw.phrases {
+        match serde_json::from_value::<Phrase>(v.clone()) {
+            Ok(p) => phrases.push(p),
+            Err(e) => {
+                crate::debug_log(&format!("sync: skipping unreadable phrase row: {e}"));
+                skipped += 1;
+                opaque.push(v);
+            }
+        }
+    }
+    (folders, phrases, opaque, raw.deleted_folders, skipped)
+}
+
+/// Order folders so every parent comes before its children (FK). A folder whose
+/// parent is in neither `known` nor `pending` — or that sits in a cycle — is
+/// re-rooted (`parent_id = None`) rather than failing the whole sync.
+fn order_folders_parents_first(pending: Vec<Folder>, known: &[Folder]) -> Vec<Folder> {
+    let mut placed: std::collections::HashSet<String> = known.iter().map(|f| f.id.clone()).collect();
+    let mut out = Vec::with_capacity(pending.len());
+    let mut rest = pending;
+    loop {
+        let before = rest.len();
+        let (ready, waiting): (Vec<Folder>, Vec<Folder>) = rest
+            .into_iter()
+            .partition(|f| f.parent_id.as_ref().is_none_or(|p| placed.contains(p)));
+        for f in ready {
+            placed.insert(f.id.clone());
+            out.push(f);
+        }
+        rest = waiting;
+        if rest.is_empty() {
+            break;
+        }
+        if rest.len() == before {
+            // No progress: missing parent or cycle. Re-root one and keep going.
+            let mut f = rest.remove(0);
+            f.parent_id = None;
+            placed.insert(f.id.clone());
+            out.push(f);
+        }
+    }
+    out
 }
 
 /// Header fields of the on-disk snapshot, for the status view. A missing or
@@ -62,11 +149,17 @@ pub(crate) fn read_snapshot_header(dir: &std::path::Path) -> SnapshotHeader {
     let Ok(s) = std::fs::read_to_string(dir.join(SYNC_FILE)) else {
         return missing();
     };
-    match serde_json::from_str::<SyncSnapshot>(&s) {
-        Ok(s) => SnapshotHeader {
-            device: Some(s.device),
-            exported_at: Some(s.exported_at),
-            phrase_count: Some(s.phrases.len()),
+    #[derive(Deserialize)]
+    struct Header {
+        device: String,
+        exported_at: String,
+        phrases: Vec<serde_json::Value>,
+    }
+    match serde_json::from_str::<Header>(&s) {
+        Ok(h) => SnapshotHeader {
+            device: Some(h.device),
+            exported_at: Some(h.exported_at),
+            phrase_count: Some(h.phrases.len()),
         },
         Err(_) => missing(),
     }
@@ -325,7 +418,7 @@ fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
             } else {
                 s
             };
-            match serde_json::from_str::<SyncSnapshot>(&json) {
+            match serde_json::from_str::<RawSnapshot>(&json) {
                 Ok(s) => Some(s),
                 Err(e) => {
                     return Err(DomainError::Validation(format!(
@@ -341,9 +434,9 @@ fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
             )));
         }
     };
-    let (remote_folders, remote_phrases) = match remote {
-        Some(s) => (s.folders, s.phrases),
-        None => (Vec::new(), Vec::new()),
+    let (remote_folders, remote_phrases, opaque_phrases, remote_tombs, unreadable) = match remote {
+        Some(raw) => parse_snapshot_rows(raw),
+        None => (Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0),
     };
     // Trust boundary: refuse remote phrases carrying Shell/File/Env macros before
     // they enter the merge — they must not be applied here, and must not ride
@@ -363,20 +456,34 @@ fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
     let local_phrases = db.list_phrases(None, None, true)?; // include tombstones
 
     let (to_apply, merged_phrases, mut report) = merge_lww(&remote_phrases, &local_phrases);
-    report.skipped = skipped_untrusted;
+    report.skipped = skipped_untrusted + unreadable;
 
-    // Folders the file knows that we don't — apply before phrases (FK), and backfill
-    // a placeholder for any applied phrase whose folder is unknown to BOTH sides
-    // (e.g. the remote device pruned the folder without tombstone support).
+    // Folders. A remote folder we deleted here stays deleted — unless a live phrase
+    // we're about to apply lives in it (someone kept using it), which resurrects it.
+    let local_tombs: std::collections::HashMap<String, String> =
+        db.list_folder_tombstones()?.into_iter().collect();
+    let live_target = |id: &str| to_apply.iter().any(|p| p.deleted_at.is_none() && p.folder_id == id);
     let mut all_folders = local_folders.clone();
+    let mut new_folders = Vec::new();
     for f in &remote_folders {
-        if !folder_known(&all_folders, &f.id) {
-            db.upsert_synced_folder(f)?;
-            all_folders.push(f.clone());
+        if folder_known(&all_folders, &f.id) || new_folders.iter().any(|n: &Folder| n.id == f.id) {
+            continue;
         }
+        if local_tombs.contains_key(&f.id) && !live_target(&f.id) {
+            continue;
+        }
+        new_folders.push(f.clone());
     }
+    // Parents before children (FK); cycles/missing parents are re-rooted.
+    for f in order_folders_parents_first(new_folders, &all_folders) {
+        db.upsert_synced_folder(&f)?;
+        db.clear_folder_tombstone(&f.id)?;
+        all_folders.push(f);
+    }
+    // Backfill a placeholder for any applied *live* phrase whose folder is unknown to
+    // both sides. Tombstoned phrases of a deleted folder don't need a home here.
     for p in &to_apply {
-        if !folder_known(&all_folders, &p.folder_id) {
+        if p.deleted_at.is_none() && !folder_known(&all_folders, &p.folder_id) {
             let orphan = Folder {
                 id: p.folder_id.clone(),
                 name: "Synced".into(),
@@ -385,10 +492,14 @@ fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
                 enabled: true,
             };
             db.upsert_synced_folder(&orphan)?;
+            db.clear_folder_tombstone(&orphan.id)?;
             all_folders.push(orphan);
         }
     }
     for p in &to_apply {
+        if !folder_known(&all_folders, &p.folder_id) {
+            continue; // tombstone of a phrase in a folder deleted everywhere
+        }
         // One invalid phrase must not abort the run mid-apply (sync would then
         // brake permanently on this snapshot); skip it and surface the count.
         if let Err(e) = db.upsert_synced_phrase(p) {
@@ -396,6 +507,33 @@ fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
             report.skipped += 1;
         }
     }
+    // Remote folder deletions: apply when the folder is now empty here; a folder that
+    // still has live phrases or subfolders here wins (it stays, and is pushed back).
+    for t in &remote_tombs {
+        if folder_known(&all_folders, &t.id) && !local_tombs.contains_key(&t.id) {
+            // Err = not empty here → keep it.
+            if let Ok(true) = db.delete_folder(&t.id) {
+                all_folders.retain(|f| f.id != t.id);
+            }
+        }
+    }
+    db.add_folder_tombstones(
+        &remote_tombs
+            .iter()
+            .filter(|t| !folder_known(&all_folders, &t.id))
+            .map(|t| (t.id.clone(), t.deleted_at.clone()))
+            .collect::<Vec<_>>(),
+    )?;
+    let cutoff = (chrono::Utc::now() - chrono::Duration::days(FOLDER_TOMBSTONE_TTL_DAYS))
+        .to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    db.purge_folder_tombstones(&cutoff)?;
+    let mut deleted_folders: Vec<FolderTombstone> = db
+        .list_folder_tombstones()?
+        .into_iter()
+        .filter(|(id, _)| !folder_known(&all_folders, id))
+        .map(|(id, deleted_at)| FolderTombstone { id, deleted_at })
+        .collect();
+    deleted_folders.sort_by(|a, b| a.id.cmp(&b.id));
 
     // Write the merged snapshot back — the push half of pull+push. Temp file +
     // rename so a crash mid-write can't corrupt the file other devices read.
@@ -404,9 +542,23 @@ fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
         exported_at: snapshot_timestamp(),
         folders: all_folders,
         phrases: merged_phrases,
+        deleted_folders,
     };
-    report.stored = snapshot.phrases.len();
-    let json = serde_json::to_string_pretty(&snapshot)
+    // Rows this build couldn't read ride along untouched (unless we now hold a
+    // parsed copy with the same id).
+    let known_ids: std::collections::HashSet<&str> =
+        snapshot.phrases.iter().map(|p| p.id.as_str()).collect();
+    let opaque_phrases: Vec<serde_json::Value> = opaque_phrases
+        .into_iter()
+        .filter(|v| v.get("id").and_then(|i| i.as_str()).is_none_or(|i| !known_ids.contains(i)))
+        .collect();
+    report.stored = snapshot.phrases.len() + opaque_phrases.len();
+    let mut value = serde_json::to_value(&snapshot)
+        .map_err(|e| DomainError::Validation(format!("snapshot serialize: {e}")))?;
+    if let Some(arr) = value.get_mut("phrases").and_then(|v| v.as_array_mut()) {
+        arr.extend(opaque_phrases.iter().cloned());
+    }
+    let json = serde_json::to_string_pretty(&value)
         .map_err(|e| DomainError::Validation(format!("snapshot serialize: {e}")))?;
     let json = if passphrase.is_empty() {
         json
@@ -416,7 +568,12 @@ fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
     // Skip the write when the merged content is byte-identical to what we last
     // pushed (a no-op edit still arrives here after the full merge). Content hash
     // only — `exported_at` changes per run and must not defeat the check.
-    let content_json = serde_json::to_string(&(&snapshot.folders, &snapshot.phrases))
+    let content_json = serde_json::to_string(&(
+        &snapshot.folders,
+        &snapshot.phrases,
+        &snapshot.deleted_folders,
+        &opaque_phrases,
+    ))
         .map_err(|e| DomainError::Validation(format!("snapshot serialize: {e}")))?;
     let content_hash = {
         use std::hash::{Hash, Hasher};
@@ -588,6 +745,133 @@ mod tests {
         db
     }
 
+    fn folder(id: &str, parent: Option<&str>) -> Folder {
+        Folder {
+            id: id.into(),
+            name: id.into(),
+            parent_id: parent.map(Into::into),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            enabled: true,
+        }
+    }
+
+    fn text_phrase(id: &str, folder_id: &str) -> Phrase {
+        let mut p = phrase(id, "2026-01-01T00:00:00Z", false);
+        p.folder_id = folder_id.into();
+        p.body = vec![crate::domain::models::Segment::Text { text: id.into() }];
+        p
+    }
+
+    fn sync_db(dir: &std::path::Path) -> Db {
+        let db = Db::open_in_memory().unwrap();
+        let mut s = db.load_settings().unwrap();
+        s.sync_dir = dir.to_string_lossy().into_owned();
+        db.save_settings(&s).unwrap();
+        db
+    }
+
+    #[test]
+    fn parents_first_ordering_handles_children_cycles_and_missing_parents() {
+        let ordered = order_folders_parents_first(
+            vec![
+                folder("child", Some("parent")),
+                folder("parent", None),
+                folder("x", Some("y")),
+                folder("y", Some("x")),
+                folder("lost", Some("nowhere")),
+            ],
+            &[],
+        );
+        let pos = |id: &str| ordered.iter().position(|f| f.id == id).unwrap();
+        assert!(pos("parent") < pos("child"));
+        assert_eq!(ordered.len(), 5);
+        // Every folder's parent is placed before it (or it was re-rooted).
+        for (i, f) in ordered.iter().enumerate() {
+            if let Some(p) = &f.parent_id {
+                assert!(ordered[..i].iter().any(|g| &g.id == p), "{} before parent", f.id);
+            }
+        }
+    }
+
+    #[test]
+    fn snapshot_with_child_folder_listed_first_applies() {
+        let dir = temp_sync_dir("fk");
+        let snapshot = SyncSnapshot {
+            device: "other".into(),
+            exported_at: "2026-01-02T00:00:00Z".into(),
+            folders: vec![folder("kid", Some("dad")), folder("dad", None)],
+            phrases: vec![text_phrase("p-kid", "kid")],
+            deleted_folders: vec![],
+        };
+        std::fs::write(dir.join(SYNC_FILE), serde_json::to_string(&snapshot).unwrap()).unwrap();
+        let db = sync_db(&dir);
+        let report = sync_now(&db).unwrap();
+        assert_eq!(report.imported, 1);
+        assert_eq!(db.list_folders().unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn one_unreadable_row_is_skipped_and_preserved() {
+        let dir = temp_sync_dir("badrow");
+        let good = serde_json::to_value(text_phrase("good", "f1")).unwrap();
+        let mut bad = serde_json::to_value(text_phrase("future", "f1")).unwrap();
+        bad["content_type"] = serde_json::json!("hologram");
+        let file = serde_json::json!({
+            "device": "newer-build",
+            "exported_at": "2026-01-02T00:00:00Z",
+            "folders": [serde_json::to_value(folder("f1", None)).unwrap()],
+            "phrases": [good, bad],
+        });
+        std::fs::write(dir.join(SYNC_FILE), file.to_string()).unwrap();
+        let db = sync_db(&dir);
+        let report = sync_now(&db).unwrap();
+        assert_eq!((report.imported, report.skipped), (1, 1));
+        let back = std::fs::read_to_string(dir.join(SYNC_FILE)).unwrap();
+        assert!(back.contains("hologram"), "newer device's row must survive our push");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_devices_converge_on_edit_delete_move_and_folder_delete() {
+        let dir = temp_sync_dir("converge");
+        let a = sync_db(&dir);
+        let b = sync_db(&dir);
+        a.create_folder(&folder("inbox", None)).unwrap();
+        a.create_folder(&folder("old", None)).unwrap();
+        a.create_phrase(&text_phrase("keep", "inbox")).unwrap();
+        a.create_phrase(&text_phrase("gone", "inbox")).unwrap();
+        a.create_phrase(&text_phrase("mover", "old")).unwrap();
+        sync_now(&a).unwrap();
+        sync_now(&b).unwrap();
+        assert_eq!(b.list_phrases(None, None, false).unwrap().len(), 3);
+
+        // On A: edit, delete, move "mover" out of "old", delete "old".
+        let mut keep = a.get_phrase("keep").unwrap().unwrap();
+        keep.name = "edited".into();
+        a.update_phrase(&keep).unwrap();
+        a.soft_delete_phrase("gone").unwrap();
+        let mut mover = a.get_phrase("mover").unwrap().unwrap();
+        mover.folder_id = "inbox".into();
+        a.update_phrase(&mover).unwrap();
+        assert!(a.delete_folder("old").unwrap());
+        sync_now(&a).unwrap();
+
+        // B pulls; then both sync again in rotation — nothing comes back.
+        sync_now(&b).unwrap();
+        sync_now(&a).unwrap();
+        sync_now(&b).unwrap();
+        for db in [&a, &b] {
+            let live = db.list_phrases(None, None, false).unwrap();
+            let names: std::collections::BTreeSet<_> = live.iter().map(|p| p.name.as_str()).collect();
+            assert_eq!(names, ["edited", "mover"].into_iter().collect());
+            assert!(live.iter().all(|p| p.folder_id == "inbox"));
+            let folders: Vec<_> = db.list_folders().unwrap().into_iter().map(|f| f.id).collect();
+            assert_eq!(folders, vec!["inbox".to_string()], "deleted folder resurrected");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn failed_write_is_retried_on_the_next_unchanged_sync() {
         let dir = temp_sync_dir("retry");
@@ -738,6 +1022,7 @@ fn untrusted_detection_survives_json_roundtrip() {
             exported_at: "2026-01-02T00:00:00Z".into(),
             folders: vec![],
             phrases: vec![plain, evil.clone()],
+            deleted_folders: vec![],
         };
         std::fs::write(
             dir.join(SYNC_FILE),

@@ -95,7 +95,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 
 - **FIXED** — `domain/mod.rs:13` + `sync.rs:63` — LWW compares RFC-3339 strings with variable
   fractional precision; `.000` can beat a newer `.500` edit. Parse to `DateTime` instead.
-- `sync.rs:134-139` — remote child folder upserted before its parent → FK violation aborts
+- **FIXED** — `sync.rs:134-139` — remote child folder upserted before its parent → FK violation aborts
   the entire sync permanently for that snapshot.
 - `tauri.conf.json:36` — `csp: null`; no current injection sink exists (no
   `{@html}`/`innerHTML`), but both webviews render attacker-influenced strings and IPC
@@ -124,7 +124,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - `src/lib/components/popup/Popup.svelte` + `PopupAi.svelte` — the AI-options UI layer has
   no component tests (parser is well tested; consumer isn't). Needs
   `@testing-library/svelte`.
-- `sync.rs:48-78` tests — LWW tie (equal timestamps) and remote-tombstone-meets-tombstone
+- **FIXED** — `sync.rs:48-78` tests — LWW tie (equal timestamps) and remote-tombstone-meets-tombstone
   behavior unasserted; `sync_now` roundtrip untested.
 - `desktop/src/lib/aiArgs.test.ts:58-69` — duplicate `describe("argPromptFor")` block;
   delete it.
@@ -192,7 +192,7 @@ were **not** in the six-dimension audit and are logged here rather than folded i
 - [ ] **`has_ai` only inspects the top-level body** — a Nested phrase linking to an AI phrase,
   or a Cite macro (Crossref HTTP), blocks the listener thread on the network for up to the
   30s/120s client timeouts (expand.rs:32-36 vs repo.rs:1000-1029).
-- [ ] **Sync snapshot edge cases** — a snapshot missing `phrases`/`folders` keys fails
+- [x] **Sync snapshot edge cases** — a snapshot missing `phrases`/`folders` keys fails
   `from_str` (no `#[serde(default)]`, sync.rs:40-41) and hits the same wipe-as-empty path as
   blocker #4; a single schema-rejected phrase (e.g. `content_type: "html"`) aborts
   `sync_now` mid-apply, permanently braking sync for that folder with no user-visible error.

@@ -138,6 +138,17 @@ fn decode_body_json(raw: &str, crypto: Option<&Crypto>) -> String {
     }
 }
 
+/// Record that folder `id` was deleted here, so sync propagates it.
+fn record_folder_tombstone(conn: &Connection, id: &str) -> DomainResult<()> {
+    conn.execute(
+        "INSERT INTO folder_tombstones (id, deleted_at) VALUES (?1, ?2) \
+         ON CONFLICT(id) DO UPDATE SET deleted_at = excluded.deleted_at",
+        params![id, now_iso()],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
 /// True for the errors an idempotent additive migration produces on a DB that already
 /// has the change: `ALTER TABLE … ADD COLUMN` on an existing column.
 fn is_benign_migration_error(e: &rusqlite::Error) -> bool {
@@ -270,6 +281,11 @@ impl Db {
             "ALTER TABLE phrases ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'",
             // Persistent named counters for the counter macro.
             "CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+            // Folder tombstones for sync: a deleted folder's id + when, so the next
+            // sync doesn't resurrect it from another device's snapshot. Purged after
+            // FOLDER_TOMBSTONE_TTL_DAYS.
+            "CREATE TABLE IF NOT EXISTS folder_tombstones (\
+             id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL)",
             // User-editable AI action presets (1.6). Builtin rows seeded below —
             // INSERT OR IGNORE so user edits to builtins survive upgrades.
             "CREATE TABLE IF NOT EXISTS ai_actions (\
@@ -444,8 +460,59 @@ impl Db {
         .map_err(db_err)?;
         tx.execute("DELETE FROM folders WHERE id = ?1", params![id])
             .map_err(db_err)?;
+        record_folder_tombstone(&tx, id)?;
         tx.commit().map_err(db_err)?;
         Ok(true)
+    }
+
+    /// Folder tombstones (id, deleted_at), for sync.
+    pub fn list_folder_tombstones(&self) -> DomainResult<Vec<(String, String)>> {
+        let conn = self.conn();
+        let mut stmt = conn
+            .prepare("SELECT id, deleted_at FROM folder_tombstones")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
+    }
+
+    /// Store tombstones learned from a sync snapshot (keeps the older stamp on conflict).
+    pub fn add_folder_tombstones(&self, stones: &[(String, String)]) -> DomainResult<()> {
+        let conn = self.conn();
+        for (id, at) in stones {
+            conn.execute(
+                "INSERT INTO folder_tombstones (id, deleted_at) VALUES (?1, ?2) \
+                 ON CONFLICT(id) DO NOTHING",
+                params![id, at],
+            )
+            .map_err(db_err)?;
+        }
+        Ok(())
+    }
+
+    /// Forget a tombstone (the folder came back with live content).
+    pub fn clear_folder_tombstone(&self, id: &str) -> DomainResult<()> {
+        self.conn()
+            .execute("DELETE FROM folder_tombstones WHERE id = ?1", params![id])
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    /// Drop tombstones older than `cutoff` (RFC 3339).
+    pub fn purge_folder_tombstones(&self, cutoff: &str) -> DomainResult<()> {
+        let stale: Vec<String> = self
+            .list_folder_tombstones()?
+            .into_iter()
+            .filter(|(_, at)| crate::domain::ts_newer(cutoff, at))
+            .map(|(id, _)| id)
+            .collect();
+        let conn = self.conn();
+        for id in stale {
+            conn.execute("DELETE FROM folder_tombstones WHERE id = ?1", params![id])
+                .map_err(db_err)?;
+        }
+        Ok(())
     }
 
     /// Merge `source` into `target`: every phrase (including soft-deleted ones, so
@@ -490,6 +557,7 @@ impl Db {
             .map_err(db_err)? as u32;
         tx.execute("DELETE FROM folders WHERE id = ?1", params![source_id])
             .map_err(db_err)?;
+        record_folder_tombstone(&tx, source_id)?;
         tx.commit().map_err(db_err)?;
         Ok(Some(moved))
     }
