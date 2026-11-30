@@ -147,7 +147,17 @@
         <div class="field">
           <label for="ai-key">API key</label>
           <div class="row" style="gap:6px">
-            <input id="ai-key" type="password" bind:value={draft.ai_api_key} placeholder="Enter your API key…" style="flex:1" />
+            <!-- A stored key arrives as a placeholder (the real key never reaches the
+                 webview); leave it to keep the key, type to replace, clear to remove. -->
+            <input
+              id="ai-key"
+              type="password"
+              bind:value={draft.ai_api_key}
+              onfocus={(e) => e.currentTarget.select()}
+              placeholder="Enter your API key…"
+              title="A stored key is shown as dots — type to replace it"
+              style="flex:1"
+            />
             <button class="tiny" onclick={testConnection} disabled={testing} title="Test the connection">
               {testing ? "…" : "✓ Test"}
             </button>

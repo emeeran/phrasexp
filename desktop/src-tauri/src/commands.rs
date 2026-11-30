@@ -2090,7 +2090,32 @@ pub fn release_keyboard(app: tauri::AppHandle) {
 // -- Settings -------------------------------------------------------------- //
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, ApiError> {
-    Ok(state.db.load_settings()?)
+    Ok(redact_secrets(state.db.load_settings()?))
+}
+
+/// Stand-in for a stored secret in settings sent to the webview. The decrypted AI key
+/// and sync passphrase used to go to the webview in full on every settings load.
+pub const SECRET_PLACEHOLDER: &str = "••••••••";
+
+/// Settings as the webview may see them: the AI key is a placeholder when set (so the
+/// UI can show "a key is stored"), and the sync passphrase is never sent (it has its
+/// own set-only command).
+fn redact_secrets(mut s: Settings) -> Settings {
+    if !s.ai_api_key.is_empty() {
+        s.ai_api_key = SECRET_PLACEHOLDER.into();
+    }
+    s.sync_passphrase.clear();
+    s
+}
+
+/// Merge a settings payload from the webview with the stored secrets: a placeholder
+/// AI key means "unchanged", and the passphrase is only changed by sync_set_passphrase.
+fn keep_stored_secrets(mut payload: Settings, stored: &Settings) -> Settings {
+    if payload.ai_api_key == SECRET_PLACEHOLDER {
+        payload.ai_api_key = stored.ai_api_key.clone();
+    }
+    payload.sync_passphrase = stored.sync_passphrase.clone();
+    payload
 }
 
 /// Report whether at-rest encryption is actually active. `enabled` is the user's
@@ -2134,7 +2159,9 @@ pub fn set_settings(
 ) -> Result<Settings, ApiError> {
     // Detect an encryption-at-rest toggle so we can re-migrate the whole library
     // (encrypt-all on enable, decrypt-all on disable) and avoid a mixed plaintext/cipher state.
-    let prev_encrypt_at_rest = state.db.load_settings().ok().map(|s| s.encrypt_at_rest);
+    let stored = state.db.load_settings()?;
+    let prev_encrypt_at_rest = Some(stored.encrypt_at_rest);
+    let payload = keep_stored_secrets(payload, &stored);
     let saved = state.db.save_settings(&payload)?;
 
     // Apply runtime side-effects.
@@ -2220,7 +2247,7 @@ pub fn set_settings(
         al.disable()
     };
 
-    Ok(saved)
+    Ok(redact_secrets(saved))
 }
 
 // -- helpers --------------------------------------------------------------- //
@@ -2260,6 +2287,29 @@ fn apply_update(existing: Phrase, u: PhraseUpdate) -> DomainResult<Phrase> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn secrets_are_redacted_and_placeholders_keep_the_stored_value() {
+        let mut stored = Settings::defaults();
+        stored.ai_api_key = "sk-real".into();
+        stored.sync_passphrase = "pass".into();
+        let shown = redact_secrets(stored.clone());
+        assert_eq!(shown.ai_api_key, SECRET_PLACEHOLDER);
+        assert_eq!(shown.sync_passphrase, "");
+
+        // Saving what the UI got back changes neither secret.
+        let merged = keep_stored_secrets(shown.clone(), &stored);
+        assert_eq!((merged.ai_api_key.as_str(), merged.sync_passphrase.as_str()), ("sk-real", "pass"));
+        // A newly typed key replaces it; clearing the field removes it.
+        let mut typed = shown.clone();
+        typed.ai_api_key = "sk-new".into();
+        assert_eq!(keep_stored_secrets(typed, &stored).ai_api_key, "sk-new");
+        let mut cleared = shown;
+        cleared.ai_api_key.clear();
+        assert_eq!(keep_stored_secrets(cleared, &stored).ai_api_key, "");
+        // No key stored → nothing to hide.
+        assert_eq!(redact_secrets(Settings::defaults()).ai_api_key, "");
+    }
     use std::collections::HashMap;
 
     #[test]

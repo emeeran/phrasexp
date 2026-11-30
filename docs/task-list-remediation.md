@@ -162,7 +162,7 @@ Data-loss and freeze bugs only. Nothing structural.
 
 - [x] **3.1** Set a strict CSP in `tauri.conf.json:36`; manually smoke-test both
   windows (main + popup), images, and AI streaming (S)
-- [ ] **3.2** `get_settings` returns `has_api_key` / `has_sync_passphrase` booleans,
+- [x] **3.2** `get_settings` returns `has_api_key` / `has_sync_passphrase` booleans,
   with set-only commands for the secrets; update the Settings UI
   (`commands.rs:2005-2007`) (S)
 - [ ] **3.3** `read_image`: `canonicalize()` both paths before `starts_with`
