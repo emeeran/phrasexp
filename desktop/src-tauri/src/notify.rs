@@ -17,6 +17,7 @@ pub enum Kind {
     KeyLocked,
     Sync,
     ThreadRestart,
+    Library,
 }
 
 impl Kind {
@@ -26,6 +27,7 @@ impl Kind {
             Kind::KeyLocked => "key",
             Kind::Sync => "sync",
             Kind::ThreadRestart => "thread",
+            Kind::Library => "library",
         }
     }
 }

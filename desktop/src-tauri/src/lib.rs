@@ -190,6 +190,30 @@ fn start_app_poller(current: Arc<Mutex<Option<String>>>, needed: Arc<AtomicBool>
 
 /// Data directory (portable build: next to the exe; else the OS app-data dir).
 /// The DB and pasted images both live here.
+/// Portable-mode sanity check (4.5): if a library also exists at the location NOT in
+/// use, say so. Removing (or adding) the `phrasexp.portable` marker silently switched
+/// libraries, and the user saw "everything disappeared".
+fn other_library_warning(app: &tauri::AppHandle, in_use: &std::path::Path) -> Option<String> {
+    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let portable_db = exe_dir.join("phrasexp.db");
+    let app_db = app.path().app_data_dir().ok()?.join("phrasexp.db");
+    let other = if in_use == portable_db { app_db } else { portable_db };
+    let portable = exe_dir.join("phrasexp.portable").exists();
+    (other != in_use && other.exists()).then(|| {
+        format!(
+            "Using the {} library at {}. Another library exists at {} — {}.",
+            if portable { "portable" } else { "installed" },
+            in_use.display(),
+            other.display(),
+            if portable {
+                "remove phrasexp.portable to switch back to it"
+            } else {
+                "add a phrasexp.portable file next to the app to use it"
+            }
+        )
+    })
+}
+
 pub fn data_dir(app: &tauri::AppHandle) -> std::path::PathBuf {
     if let Some(exe_dir) = std::env::current_exe()
         .ok()
@@ -689,6 +713,14 @@ pub fn run() {
             // Portable mode: DB lives next to the executable if a
             // `phrasexp.portable` marker is present; otherwise the OS app-data dir.
             let db_path = data_dir(app.handle()).join("phrasexp.db");
+            if let Some(msg) = other_library_warning(app.handle(), &db_path) {
+                // Notify once the plugin is up (below); log now.
+                log_warn!("{msg}");
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    notify::error(notify::Kind::Library, "PhraseXp: two libraries found", &msg);
+                });
+            }
             let db = Arc::new(db::Db::open(db_path.to_str().expect("valid db path"))?);
 
             // Attach the encryption layer before any read so pre-existing enveloped

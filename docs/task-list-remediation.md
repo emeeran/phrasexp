@@ -203,7 +203,7 @@ Data-loss and freeze bugs only. Nothing structural.
   the last 200 log lines, and "Copy report" with secrets redacted (S)
 - [x] **4.4** `autotext_status` reads supervisor health; the tray icon shows a
   degraded state (XS)
-- [ ] **4.5** Portable mode: when a DB exists at the other location, ask which one
+- [x] **4.5** *(warns + notifies with both paths; an interactive chooser would need a blocking startup dialog)* Portable mode: when a DB exists at the other location, ask which one
   to use (`lib.rs:142-155`) (S)
 
 ### Phase 5 — Test debt

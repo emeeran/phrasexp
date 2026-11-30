@@ -148,7 +148,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - **FIXED** — `PHRASEXP_DEBUG=1` is undocumented in README/docs; when enabled it logs typed buffers
   (opt-in, but worth a scrub note in docs).
 - **FIXED** — No coverage measurement anywhere in CI; `core/` crate not linted by desktop CI.
-- Portable-mode marker removal relocates the DB silently (lib.rs:143-155) — "everything
+- **FIXED** — Portable-mode marker removal relocates the DB silently (lib.rs:143-155) — "everything
   disappeared" support scenario.
 
 ## Explicitly out of scope / accepted risk
