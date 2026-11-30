@@ -28,12 +28,6 @@ fn has_inputform(p: &Phrase) -> bool {
     has_macro(p, |m| matches!(m, Macro::InputForm { .. }))
 }
 
-/// Does the phrase contain an AI macro (which needs a blocking network call)?
-fn has_ai(p: &Phrase) -> bool {
-    has_macro(p, |m| {
-        matches!(m, Macro::Ai { .. } | Macro::AiAction { .. })
-    })
-}
 
 // ------------------------------------------------------------------------- //
 // 1.4 delimiter-mode pending match (pure state transitions, unit-tested)
@@ -118,6 +112,120 @@ fn erase_suppressed(inj: &dyn Injector, inj_flag: &Arc<AtomicBool>, n: usize) {
     inj_flag.store(false, Ordering::SeqCst);
 }
 
+// ------------------------------------------------------------------------- //
+// Expansion worker (2.1): nothing slow runs on the key-listener thread.
+// ------------------------------------------------------------------------- //
+
+/// One expansion to run off the listener thread: erase what was typed, evaluate the
+/// phrase (macros may hit the network, run a shell, read a file), deliver, and re-type
+/// the delimiter in delayed mode. The listener has already set `inj_flag`.
+pub(super) struct ExpansionJob {
+    /// Characters to erase first (abbreviation, + delimiter in delayed mode).
+    pub erase: usize,
+    pub phrase: Arc<Phrase>,
+    pub abbr: String,
+    pub case_adapt_on: bool,
+    pub delim: Option<Delim>,
+    pub flag: Arc<AtomicBool>,
+    pub last_echo: Arc<Mutex<Option<std::time::Instant>>>,
+    pub app: tauri::AppHandle,
+}
+
+/// Clears the echo-suppression flag when dropped — after the echoes quiesce on the
+/// normal path, and also while unwinding from a panic, which used to leave `inj_flag`
+/// stuck `true` and autotext, spellcheck and chord hotkeys dead until restart.
+pub(super) struct SuppressionGuard {
+    flag: Arc<AtomicBool>,
+    last_echo: Arc<Mutex<Option<std::time::Instant>>>,
+}
+
+impl SuppressionGuard {
+    pub(super) fn new(flag: Arc<AtomicBool>, last_echo: Arc<Mutex<Option<std::time::Instant>>>) -> Self {
+        Self { flag, last_echo }
+    }
+}
+
+impl Drop for SuppressionGuard {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.flag.store(false, Ordering::SeqCst);
+        } else {
+            quiet_clear(&self.flag, &self.last_echo);
+        }
+    }
+}
+
+/// Bounded so a stuck job (or a key-repeat storm) can't queue unbounded work.
+const EXPANSION_QUEUE: usize = 16;
+
+static EXPANSION_TX: std::sync::OnceLock<std::sync::mpsc::SyncSender<ExpansionJob>> =
+    std::sync::OnceLock::new();
+
+/// Queue a job on the single expansion worker (started on first use). Jobs run in
+/// order, so two quick expansions can't interleave their keystrokes. If the queue is
+/// full the job is dropped (and its suppression flag released) rather than blocking
+/// the listener.
+pub(super) fn enqueue_expansion(job: ExpansionJob) {
+    let tx = EXPANSION_TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<ExpansionJob>(EXPANSION_QUEUE);
+        std::thread::Builder::new()
+            .name("expansion-worker".into())
+            .spawn(move || {
+                for job in rx {
+                    let flag = Arc::clone(&job.flag);
+                    // A panicking job must not kill the worker (every later expansion
+                    // would then be dropped silently). The guard inside the job has
+                    // already released the flag; this is belt and braces.
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_expansion(job)))
+                        .is_err()
+                    {
+                        flag.store(false, Ordering::SeqCst);
+                        eprintln!("[phrasexp] expansion job panicked; worker continues");
+                    }
+                }
+            })
+            .expect("spawn expansion worker");
+        tx
+    });
+    if let Err(e) = tx.try_send(job) {
+        let job = match e {
+            std::sync::mpsc::TrySendError::Full(j) | std::sync::mpsc::TrySendError::Disconnected(j) => j,
+        };
+        job.flag.store(false, Ordering::SeqCst);
+        eprintln!("[phrasexp] expansion queue full — dropped {:?}", job.abbr);
+    }
+}
+
+fn run_expansion(job: ExpansionJob) {
+    let _guard = SuppressionGuard::new(Arc::clone(&job.flag), Arc::clone(&job.last_echo));
+    let state = job.app.state::<crate::AppState>();
+    let db = state.db.clone();
+    let inj = state.injector.clone();
+    // Erase first so the abbreviation disappears at once, even if evaluation is slow.
+    crate::triggers::inject::log_if_err(inj.backspace(job.erase), "erase abbreviation");
+    match tauri::async_runtime::block_on(db.expand_chunks_with_clip(&job.phrase, &HashMap::new(), None)) {
+        Ok(chunks) => {
+            let chunks = apply_case_mode_chunks(chunks, &job.abbr, job.phrase.case_mode, job.case_adapt_on);
+            crate::triggers::inject::log_if_err(
+                crate::triggers::inject::deliver_chunks(&*inj, job.phrase.content_type, &chunks),
+                "deliver",
+            );
+            if let Some(d) = job.delim {
+                retype_delimiter(&inj, d);
+            }
+            // Usage stats (1.4): counted once delivered.
+            let _ = db.record_usage(&job.phrase.id);
+        }
+        Err(e) => {
+            eprintln!("[phrasexp] expansion error: {e}");
+            let _ = job.app.emit("phrase-error", format!("{e}"));
+            if let Some(d) = job.delim {
+                retype_delimiter(&inj, d);
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn maybe_expand(
     buffer: &mut String,
@@ -174,95 +282,24 @@ pub(super) fn maybe_expand(
         }
     }
 
-    // AI macros make blocking network calls (1-3s). Erase the abbreviation now
-    // and expand + inject in a background thread so the listener isn't blocked.
-    if has_ai(&phrase) {
-        erase_suppressed(inj, inj_flag, abbr.chars().count());
-        buffer.clear();
-
-        let state = app.state::<crate::AppState>();
-        let db_arc = state.db.clone();
-        let inj_arc = state.injector.clone();
-        let phrase_owned = phrase;
-        let app_clone = app.clone();
-        let case_adapt_on = case_adapt_flag.load(Ordering::Relaxed);
-        let case_mode = phrase_owned.case_mode;
-        let abbr_owned = abbr.clone();
-        std::thread::spawn(move || {
-            match tauri::async_runtime::block_on(db_arc.expand_chunks_with_clip(
-                &phrase_owned,
-                &HashMap::new(),
-                None,
-            )) {
-                Ok(chunks) => {
-                    let chunks =
-                        apply_case_mode_chunks(chunks, &abbr_owned, case_mode, case_adapt_on);
-                    let _ = crate::triggers::inject::deliver_chunks(
-                        &*inj_arc,
-                        phrase_owned.content_type,
-                        &chunks,
-                    );
-                    // Usage stats (1.4): count the expansion once it's delivered.
-                    let _ = db_arc.record_usage(&phrase_owned.id);
-                }
-                Err(e) => {
-                    eprintln!("[phrasexp] AI expansion error: {e}");
-                    let _ = app_clone.emit("phrase-error", format!("{e}"));
-                }
-            }
-        });
-        return;
-    }
-
-    // Non-AI: expand synchronously (fast — pure computation, no network).
-    let chunks = match tauri::async_runtime::block_on(db.expand_chunks_with_clip(
-        &phrase,
-        &HashMap::new(),
-        None,
-    )) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("[phrasexp] expansion error: {e}");
-            let _ = app.emit("phrase-error", format!("{e}"));
-            erase_suppressed(inj, inj_flag, abbr.chars().count());
-            buffer.clear();
-            return;
-        }
-    };
-    let global_on = case_adapt_flag.load(Ordering::Relaxed);
-    let chunks = apply_case_mode_chunks(chunks, &abbr, phrase.case_mode, global_on);
-
-    // Erase + inject on a WORKER THREAD. rdev listens via XRecord, which captures enigo's
-    // XTest-injected keystrokes as echoes. If we injected synchronously here (on the listener
-    // thread), those echoes would queue behind this callback and only be processed after we
-    // return (with inj_flag already cleared) — re-entering the buffer and mangling output.
-    // On a worker thread the listener stays free to process — and suppress — the echoes live.
-    let n = abbr.chars().count();
-    let content_type = phrase.content_type;
+    // Everything from here runs on the expansion worker: a macro can be slow (AI,
+    // {cite}, a nested AI phrase, a shell command), and the listener must keep
+    // processing keys. Injection must happen off the listener thread anyway: rdev
+    // (XRecord) sees our XTest keystrokes as echoes, and they must be suppressed live.
     inj_flag.store(true, Ordering::SeqCst);
-    {
-        // Clear the echo marker; the listener sets it to Some(instant) on the first echo.
-        if let Ok(mut t) = last_echo.lock() {
-            *t = None;
-        }
+    if let Ok(mut t) = last_echo.lock() {
+        *t = None; // the listener sets it on the first echo
     }
     buffer.clear();
-    let state = app.state::<crate::AppState>();
-    let db_arc = state.db.clone();
-    let inj_arc = state.injector.clone();
-    let phrase_id = phrase.id.clone();
-    let flag = inj_flag.clone();
-    let le = last_echo.clone();
-    std::thread::spawn(move || {
-        crate::triggers::inject::log_if_err(inj_arc.backspace(n), "erase abbreviation");
-        crate::triggers::inject::log_if_err(
-            crate::triggers::inject::deliver_chunks(&*inj_arc, content_type, &chunks),
-            "deliver",
-        );
-        // Usage stats (1.4): counted off the listener thread — a WAL write has no
-        // business sitting between a keystroke and its injection.
-        let _ = db_arc.record_usage(&phrase_id);
-        quiet_clear(&flag, &le);
+    enqueue_expansion(ExpansionJob {
+        erase: abbr.chars().count(),
+        phrase,
+        abbr,
+        case_adapt_on: case_adapt_flag.load(Ordering::Relaxed),
+        delim: None,
+        flag: Arc::clone(inj_flag),
+        last_echo: Arc::clone(last_echo),
+        app: app.clone(),
     });
 }
 
@@ -325,83 +362,20 @@ pub(super) fn fire_delayed(
         }
     }
 
-    // AI phrases: erase + expand off-thread, then re-type the delimiter.
-    if has_ai(&phrase) {
-        let db_arc = state.db.clone();
-        let phrase_owned = phrase.clone();
-        let app_clone = app.clone();
-        let case_adapt_on = case_adapt_flag.load(Ordering::Relaxed);
-        let case_mode = phrase.case_mode;
-        let abbr_owned = abbr.clone();
-        
-        let flag = inj_flag.clone();
-        let le = last_echo.clone();
-        buffer.clear();
-        std::thread::spawn(move || {
-            crate::triggers::inject::log_if_err(inj_arc.backspace(erase), "erase abbreviation");
-            match tauri::async_runtime::block_on(db_arc.expand_chunks_with_clip(
-                &phrase_owned,
-                &HashMap::new(),
-                None,
-            )) {
-                Ok(chunks) => {
-                    let chunks =
-                        apply_case_mode_chunks(chunks, &abbr_owned, case_mode, case_adapt_on);
-                    let _ = crate::triggers::inject::deliver_chunks(
-                        &*inj_arc,
-                        phrase_owned.content_type,
-                        &chunks,
-                    );
-                    retype_delimiter(&inj_arc, delim);
-                    let _ = db_arc.record_usage(&phrase_owned.id);
-                }
-                Err(e) => {
-                    eprintln!("[phrasexp] AI expansion error: {e}");
-                    let _ = app_clone.emit("phrase-error", format!("{e}"));
-                    retype_delimiter(&inj_arc, delim);
-                }
-            }
-            quiet_clear(&flag, &le);
-        });
-        return;
+    // Erase, expand, deliver and re-type the delimiter on the expansion worker.
+    if let Ok(mut t) = last_echo.lock() {
+        *t = None;
     }
-
-    // Sync: expand, then worker thread erases + injects + re-types delimiter
-    // (same echo-suppression shape as maybe_expand's sync path).
-    let chunks = match tauri::async_runtime::block_on(db.expand_chunks_with_clip(
-        &phrase,
-        &HashMap::new(),
-        None,
-    )) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("[phrasexp] expansion error: {e}");
-            let _ = app.emit("phrase-error", format!("{e}"));
-            buffer.clear();
-            inj_flag.store(false, Ordering::SeqCst);
-            return;
-        }
-    };
-    let global_on = case_adapt_flag.load(Ordering::Relaxed);
-    let chunks = apply_case_mode_chunks(chunks, &abbr, phrase.case_mode, global_on);
     buffer.clear();
-    let content_type = phrase.content_type;
-    let phrase_id = phrase.id.clone();
-    let flag = inj_flag.clone();
-    let le = last_echo.clone();
-    
-    let db_arc = state.db.clone();
-    let inj_sync = state.injector.clone();
-    std::thread::spawn(move || {
-        crate::triggers::inject::log_if_err(inj_sync.backspace(erase), "erase abbreviation");
-        crate::triggers::inject::log_if_err(
-            crate::triggers::inject::deliver_chunks(&*inj_sync, content_type, &chunks),
-            "deliver",
-        );
-        retype_delimiter(&inj_sync, delim);
-        // Usage stats off the listener thread (same rationale as maybe_expand).
-        let _ = db_arc.record_usage(&phrase_id);
-        quiet_clear(&flag, &le);
+    enqueue_expansion(ExpansionJob {
+        erase,
+        phrase,
+        abbr,
+        case_adapt_on: case_adapt_flag.load(Ordering::Relaxed),
+        delim: Some(delim),
+        flag: Arc::clone(inj_flag),
+        last_echo: Arc::clone(last_echo),
+        app: app.clone(),
     });
 }
 
@@ -467,6 +441,24 @@ pub(super) fn quiet_clear(
 mod tests {
     use super::*;
     use crate::triggers::autotext::index::phrase;
+
+    #[test]
+    fn suppression_guard_releases_the_flag_on_panic_and_normal_exit() {
+        let flag = Arc::new(AtomicBool::new(true));
+        let le = Arc::new(Mutex::new(None));
+        let (f2, l2) = (Arc::clone(&flag), Arc::clone(&le));
+        let r = std::thread::spawn(move || {
+            let _g = SuppressionGuard::new(f2, l2);
+            panic!("worker died mid-injection");
+        })
+        .join();
+        assert!(r.is_err());
+        assert!(!flag.load(Ordering::SeqCst), "flag stuck after panic");
+
+        flag.store(true, Ordering::SeqCst);
+        drop(SuppressionGuard::new(Arc::clone(&flag), Arc::clone(&le)));
+        assert!(!flag.load(Ordering::SeqCst));
+    }
 
     #[test]
     fn delimiter_keys_are_retyped_as_themselves() {

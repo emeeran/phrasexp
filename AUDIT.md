@@ -181,15 +181,15 @@ The context-blind reviewer (`.pipeline/blind-review.md`) independently confirmed
 blockers and the majority of High items (noted below where corroborated). These findings
 were **not** in the six-dimension audit and are logged here rather than folded in:
 
-- [ ] **Shell commands run synchronously on the key-listener thread** — a slow shell macro
+- [x] **Shell commands run synchronously on the key-listener thread** — a slow shell macro
   (`sleep 30`) freezes all keystroke processing, spellcheck, and hotkeys via `maybe_expand`'s
   `block_on` (autotext/expand.rs:203-218). Aggravates blocker #1.
-- [ ] **Echo-suppression can wedge permanently** — `quiet_clear`'s second loop is unbounded
+- [x] **Echo-suppression can wedge permanently** — `quiet_clear`'s second loop is unbounded
   and user keystrokes refresh the echo timer; worse, a worker panic between
   `inj_flag.store(true)` and `quiet_clear` (no catch_unwind) sticks the flag `true` forever —
   autotext, spellcheck, and chord hotkeys all dead until restart with `running: true`
   (expand.rs:393-422, listen.rs:478-486). Sharpens audit High "echo-suppression".
-- [ ] **`has_ai` only inspects the top-level body** — a Nested phrase linking to an AI phrase,
+- [x] **`has_ai` only inspects the top-level body** — a Nested phrase linking to an AI phrase,
   or a Cite macro (Crossref HTTP), blocks the listener thread on the network for up to the
   30s/120s client timeouts (expand.rs:32-36 vs repo.rs:1000-1029).
 - [x] **Sync snapshot edge cases** — a snapshot missing `phrases`/`folders` keys fails

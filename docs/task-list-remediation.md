@@ -112,19 +112,19 @@ Data-loss and freeze bugs only. Nothing structural.
 
 ### Phase 2 — Expansion engine
 
-- [ ] **2.1** Expansion worker: the listener only matches and enqueues to a bounded
+- [x] **2.1** Expansion worker: the listener only matches and enqueues to a bounded
   channel, and the worker evaluates and injects. Remove `block_on` from
   `triggers/autotext/expand.rs:218,371` (M).
   *Test:* a phrase with `sleep 3` in a shell macro doesn't delay the next keystroke
   event being processed.
-- [ ] **2.2** If 2.1 slips: add `Phrase::may_block()` that recurses through Nested
+- [x] **2.2** *(superseded by 2.1 — `has_ai` removed)* If 2.1 slips: add `Phrase::may_block()` that recurses through Nested
   with a cycle guard and covers Shell, Cite and File (`triggers/autotext/expand.rs:32-36`)
   (S). *Otherwise close this as superseded by 2.1.*
 - [ ] **2.5** `quiet_clear`: put a hard 1.5 s overall deadline on it, and count
   expected synthetic events so real keys pass through once the count is reached
   (`triggers/autotext/expand.rs:454-463`, `triggers/autotext/listen.rs:478-489`) (M).
   *Test:* echoes that never stop still release within 1.5 s.
-- [ ] **2.6** An RAII guard clears `inj_flag` on drop, panics included (XS).
+- [x] **2.6** An RAII guard clears `inj_flag` on drop, panics included (XS).
   *Test:* a panic in the worker → the flag is false afterwards.
 - [ ] **2.7** A `spawn_supervised(name, f)` helper that wraps a thread in
   `catch_unwind`, logs, restarts with backoff (at most 5 times) and updates a shared
