@@ -241,6 +241,8 @@ export interface Settings {
   spellcheck_exclude_apps?: string;
   /** Window-title substrings where autotext expansion is fully disabled. */
   autotext_exclude_apps?: string;
+  /** Window-title substrings where clipboard history never records. */
+  clipboard_exclude_apps?: string;
   autostart: boolean;
   start_minimized?: boolean;
   ai_enabled?: boolean;

@@ -1031,6 +1031,11 @@ pub struct Settings {
     /// Stored like the AI key: envelope-encrypted at rest when that feature is on.
     #[serde(default)]
     pub sync_passphrase: String,
+    /// Comma-separated window-title substrings where clipboard history never records
+    /// (password managers, banking). Copies flagged "concealed" by the source app are
+    /// always skipped regardless.
+    #[serde(default)]
+    pub clipboard_exclude_apps: String,
 }
 
 fn default_ai_base_url() -> String {
@@ -1072,6 +1077,7 @@ impl Settings {
             spellcheck_hotkey: default_spellcheck_hotkey(),
             spellcheck_exclude_apps: String::new(),
             autotext_exclude_apps: String::new(),
+            clipboard_exclude_apps: String::new(),
             review_sentence: false,
             autostart: false,
             start_minimized: false,

@@ -44,6 +44,8 @@ pub struct AppState {
     /// Window-title substrings where autotext expansion is fully disabled (live copy
     /// of the settings CSV, same pattern as spellcheck_exclude_apps).
     pub autotext_exclude_apps: Arc<Mutex<std::collections::HashSet<String>>>,
+    /// Window-title substrings where clipboard history doesn't record.
+    pub clipboard_exclude_apps: Arc<Mutex<std::collections::HashSet<String>>>,
     /// "silent" (auto-correct inline) or "offer" (pop up candidates; correct only on Accept).
     pub spellcheck_delivery: Arc<Mutex<String>>,
     /// Echo-suppression flag shared between the listener and the apply_correction command,
@@ -90,15 +92,18 @@ impl AppState {
     /// Recompute `app_poll_needed` from current settings + phrase library. Errs toward
     /// polling (any scoped phrase, even in a disabled folder, keeps the poller live).
     pub fn refresh_app_poll_needed(&self) {
-        let excl = self
-            .spellcheck_exclude_apps
-            .lock()
-            .map(|g| !g.is_empty())
-            .unwrap_or(false);
+        let non_empty = |m: &Mutex<std::collections::HashSet<String>>| {
+            m.lock().map(|g| !g.is_empty()).unwrap_or(false)
+        };
+        let excl = non_empty(&self.spellcheck_exclude_apps);
+        // The "Never expand in" and clipboard exclusion lists need the title too —
+        // without these, they only worked when some other feature enabled polling.
+        let atx_excl = self.autotext_enabled.load(Ordering::Relaxed) && non_empty(&self.autotext_exclude_apps);
+        let clip_excl = self.clipboard_enabled.load(Ordering::Relaxed) && non_empty(&self.clipboard_exclude_apps);
         // Single EXISTS query — no full-library decrypt just to check a boolean.
         let scoped = self.db.has_scoped_phrase().unwrap_or(false);
         self.app_poll_needed.store(
-            (self.spellcheck_enabled.load(Ordering::Relaxed) && excl) || scoped,
+            (self.spellcheck_enabled.load(Ordering::Relaxed) && excl) || atx_excl || clip_excl || scoped,
             Ordering::Relaxed,
         );
     }
@@ -684,6 +689,8 @@ pub fn run() {
                 Arc::new(Mutex::new(csv_set(&settings.spellcheck_exclude_apps)));
             let autotext_exclude_apps =
                 Arc::new(Mutex::new(csv_set(&settings.autotext_exclude_apps)));
+            let clipboard_exclude_apps =
+                Arc::new(Mutex::new(csv_set(&settings.clipboard_exclude_apps)));
             let spellcheck_delivery = Arc::new(Mutex::new(settings.spellcheck_delivery.clone()));
             // Echo-suppression state lives in AppState so both the listener thread and the
             // apply_correction command (main thread) share one flag/timer.
@@ -743,6 +750,8 @@ pub fn run() {
                 Arc::clone(&clipboard_enabled),
                 Arc::clone(&clipboard_max_length),
                 Arc::clone(&clipboard_max_entries),
+                Arc::clone(&current_app),
+                Arc::clone(&clipboard_exclude_apps),
             );
 
             app.manage(AppState {
@@ -760,6 +769,7 @@ pub fn run() {
                 spellcheck_hotkey,
                 spellcheck_exclude_apps,
                 autotext_exclude_apps: Arc::clone(&autotext_exclude_apps),
+                clipboard_exclude_apps: Arc::clone(&clipboard_exclude_apps),
                 spellcheck_delivery,
                 autotext_injecting,
                 autotext_last_echo,

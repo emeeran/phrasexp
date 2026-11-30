@@ -150,11 +150,11 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **2.17** `ai_decide`: guard the replace/insert paths; Esc in AI mode calls
   `ai_decide(dismiss)` (`commands.rs:557-562`,
   `desktop/src/lib/components/popup/Popup.svelte:456-462`) (S)
-- [ ] **2.18** Clipboard history: honour password-manager "concealed" hints
+- [x] **2.18** Clipboard history: honour password-manager "concealed" hints
   (`x-kde-passwordManagerHint`, `ExcludeClipboardContentFromMonitorProcessing`,
   `org.nspasteboard.ConcealedType`), add an app exclude list, and log capture
   failures (`triggers/clipboard.rs:24-56`) (M)
-- [ ] **2.19** `clipboard_max_entries = 0` means history is off; cap
+- [x] **2.19** `clipboard_max_entries = 0` means history is off; cap
   `spellcheck_learned` at 5,000 entries, evicting the least recently used
   (`db/repo.rs:772,1594`) (XS)
 

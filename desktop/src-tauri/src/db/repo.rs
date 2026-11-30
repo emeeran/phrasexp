@@ -138,6 +138,9 @@ fn decode_body_json(raw: &str, crypto: Option<&Crypto>) -> String {
     }
 }
 
+/// Cap on learned spellcheck corrections; the oldest are evicted first.
+pub const MAX_LEARNED: usize = 5000;
+
 /// Record that folder `id` was deleted here, so sync propagates it.
 fn record_folder_tombstone(conn: &Connection, id: &str) -> DomainResult<()> {
     conn.execute(
@@ -281,6 +284,8 @@ impl Db {
             "ALTER TABLE phrases ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'",
             // Persistent named counters for the counter macro.
             "CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+            // Window-title substrings where clipboard history never records (2.18).
+            "ALTER TABLE settings ADD COLUMN clipboard_exclude_apps TEXT NOT NULL DEFAULT ''",
             // Folder tombstones for sync: a deleted folder's id + when, so the next
             // sync doesn't resurrect it from another device's snapshot. Purged after
             // FOLDER_TOMBSTONE_TTL_DAYS.
@@ -898,7 +903,8 @@ impl Db {
     // Clipboard
     // ----------------------------------------------------------------------- //
     /// Insert a clipboard entry, then evict the oldest rows beyond `capacity`.
-    /// `capacity == 0` means unlimited (no eviction).
+    /// `capacity == 0` skips eviction; the capture loop treats 0 as "history off" and
+    /// never calls this with it.
     pub fn add_clipboard(&self, entry: &ClipboardEntry, capacity: usize) -> DomainResult<()> {
         let text = maybe_encrypt(self.crypto(), &entry.text);
         let conn = self.conn();
@@ -1453,7 +1459,8 @@ impl Db {
                         spellcheck_exclude_apps, spellcheck_delivery, start_minimized, \
                         encrypt_at_rest, ai_instructions, ai_selection_hotkey, \
                         ai_temperature, ai_max_tokens, \
-                        autotext_exclude_apps, sync_dir, review_sentence, sync_passphrase \
+                        autotext_exclude_apps, sync_dir, review_sentence, sync_passphrase, \
+                        clipboard_exclude_apps \
                  FROM settings WHERE id = 1",
             )
             .map_err(db_err)?;
@@ -1491,6 +1498,7 @@ impl Db {
                         review_sentence: r.get::<_, i64>(25)? != 0,
                         sync_passphrase: maybe_decrypt(crypto, &r.get::<_, String>(26)?)
                             .unwrap_or_default(),
+                        clipboard_exclude_apps: r.get(27)?,
                     })
                 },
             )
@@ -1549,8 +1557,9 @@ impl Db {
              spellcheck_enabled, case_adapt_enabled, spellcheck_ignore, spellcheck_mode, \
              spellcheck_hotkey, clipboard_max_length, clipboard_max_entries, \
              spellcheck_exclude_apps, spellcheck_delivery, start_minimized, encrypt_at_rest, \
-             autotext_exclude_apps, sync_dir, review_sentence, sync_passphrase) \
-             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27) \
+             autotext_exclude_apps, sync_dir, review_sentence, sync_passphrase, \
+             clipboard_exclude_apps) \
+             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28) \
              ON CONFLICT(id) DO UPDATE SET \
                 popup_hotkey=excluded.popup_hotkey, \
                 autotext_enabled=excluded.autotext_enabled, \
@@ -1577,7 +1586,9 @@ impl Db {
                 start_minimized=excluded.start_minimized, \
                 encrypt_at_rest=excluded.encrypt_at_rest, \
                 sync_dir=excluded.sync_dir, \
-                review_sentence=excluded.review_sentence,                 sync_passphrase=excluded.sync_passphrase",
+                review_sentence=excluded.review_sentence, \
+                sync_passphrase=excluded.sync_passphrase, \
+                clipboard_exclude_apps=excluded.clipboard_exclude_apps",
             params![
                 s.popup_hotkey,
                 s.autotext_enabled as i64,
@@ -1605,7 +1616,8 @@ impl Db {
                 s.autotext_exclude_apps,
                 s.sync_dir,
                 s.review_sentence as i64,
-                maybe_encrypt(self.crypto(), &s.sync_passphrase)
+                maybe_encrypt(self.crypto(), &s.sync_passphrase),
+                s.clipboard_exclude_apps,
             ],
         )
         .map_err(db_err)?;
@@ -1754,6 +1766,13 @@ impl Db {
             "INSERT INTO spellcheck_learned (typo, correction) VALUES (?1, ?2) \
              ON CONFLICT(typo) DO UPDATE SET correction = excluded.correction",
             params![typo.trim().to_lowercase(), correction.trim().to_lowercase()],
+        )
+        .map_err(db_err)?;
+        // Bounded like version history: keep the newest MAX_LEARNED (by insertion).
+        conn.execute(
+            "DELETE FROM spellcheck_learned WHERE rowid NOT IN \
+             (SELECT rowid FROM spellcheck_learned ORDER BY rowid DESC LIMIT ?1)",
+            params![MAX_LEARNED as i64],
         )
         .map_err(db_err)?;
         Ok(())
@@ -2035,6 +2054,17 @@ mod tests {
             key: None,
         };
         assert!(db.resolve(&trig).unwrap().is_none());
+    }
+
+    #[test]
+    fn learned_corrections_are_capped_oldest_first() {
+        let db = db();
+        for i in 0..(MAX_LEARNED + 3) {
+            db.add_spellcheck_learned(&format!("t{i}"), "x").unwrap();
+        }
+        let learned = db.list_spellcheck_learned().unwrap();
+        assert_eq!(learned.len(), MAX_LEARNED);
+        assert!(!learned.contains_key("t0") && learned.contains_key(&format!("t{}", MAX_LEARNED + 2)));
     }
 
     #[test]

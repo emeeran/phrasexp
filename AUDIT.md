@@ -115,7 +115,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   sync (mid-delivery quit = erased abbreviation, no expansion).
 - **FIXED** — `db/repo.rs:737-747` — `reset_database` doesn't tombstone or clear the sync snapshot
   (next sync resurrects everything), isn't crash-atomic, and leaves spellcheck/counters.
-- `triggers/clipboard.rs:26,56,61` — clipboard capture DB-write failures silent; init
+- **FIXED** — `triggers/clipboard.rs:26,56,61` — clipboard capture DB-write failures silent; init
   failure kills history permanently with stderr only.
 - `commands.rs:1742,1747` — `grab_keyboard` eprintlns bypass the debug_log facility (the
   success line is pure leftover noise).
@@ -140,7 +140,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   listen.rs:23).
 - **FIXED** — Invalid regex abbreviations silently dropped at index build (index.rs:90), untested.
 - **FIXED** — evdev `opened` set never prunes dead nodes (suspend/resume renumbering).
-- `spellcheck_learned` table + ignore list unbounded (user-paced; contrast
+- **FIXED** — `spellcheck_learned` table + ignore list unbounded (user-paced; contrast
   MAX_PHRASE_VERSIONS=50). `clipboard_max_entries = 0` is an advertised unbounded history.
 - **FIXED** — `featuresPanel.svelte:14` — crypto-status IPC failure defaults to "available" (fail-open;
   should fail closed).

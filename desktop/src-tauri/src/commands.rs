@@ -2180,6 +2180,9 @@ pub fn set_settings(
     if let Ok(mut guard) = state.autotext_exclude_apps.lock() {
         *guard = csv_set(&saved.autotext_exclude_apps);
     }
+    if let Ok(mut guard) = state.clipboard_exclude_apps.lock() {
+        *guard = csv_set(&saved.clipboard_exclude_apps);
+    }
     // Settings changed — the poller may no longer (or now) need the window title.
     state.refresh_app_poll_needed();
 

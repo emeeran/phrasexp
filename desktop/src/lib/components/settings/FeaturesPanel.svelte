@@ -95,8 +95,13 @@
           <input id="clip-max" type="number" min="0" bind:value={s.clipboard_max_length} placeholder="10000" />
         </div>
         <div class="field">
-          <label for="clip-entries">Max entries <span class="faint">(count; 0 = unlimited)</span></label>
+          <label for="clip-entries">Max entries <span class="faint">(count; 0 = keep none)</span></label>
           <input id="clip-entries" type="number" min="0" bind:value={s.clipboard_max_entries} placeholder="100" />
+        </div>
+        <div class="field">
+          <label for="clip-exclude">Never record from <span class="faint">(window-title substrings; Enter to add)</span></label>
+          <TagInput id="clip-exclude" bind:value={s.clipboard_exclude_apps} placeholder="e.g. KeePassXC" />
+          <span class="faint">Copies a password manager marks as concealed are always skipped (Linux needs wl-paste or xclip).</span>
         </div>
       </div>
     {/if}
