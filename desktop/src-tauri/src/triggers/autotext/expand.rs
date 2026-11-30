@@ -236,7 +236,11 @@ fn run_expansion(job: ExpansionJob) {
             let _ = db.record_usage(&job.phrase.id);
         }
         Err(e) => {
-            log_error!("expansion error: {e}");
+            crate::notify::error(
+                crate::notify::Kind::Expansion,
+                &format!("PhraseXp: couldn't expand {:?}", job.abbr),
+                &e.to_string(),
+            );
             let _ = job.app.emit("phrase-error", format!("{e}"));
             if let Some(d) = job.delim {
                 retype_delimiter(&inj, d);

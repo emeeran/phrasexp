@@ -969,7 +969,7 @@ fn spawn_sync(db: std::sync::Arc<crate::db::Db>) {
         if SYNC_REQUESTED.swap(false, Ordering::Relaxed) {
             match crate::sync::sync_now(&db) {
                 Ok(report) => refresh_after_sync(&report),
-                Err(e) => crate::debug_log(&format!("auto sync: {e}")),
+                Err(e) => crate::notify::error(crate::notify::Kind::Sync, "PhraseXp: sync failed", &e.to_string()),
             }
             continue;
         }

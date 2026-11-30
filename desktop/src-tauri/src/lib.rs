@@ -4,6 +4,7 @@ mod commands;
 mod db;
 mod domain;
 mod hotkey;
+mod notify;
 mod platform;
 mod supervise;
 mod sync;
@@ -595,6 +596,7 @@ pub fn run() {
             show_main(app);
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             None,
@@ -657,8 +659,11 @@ pub fn run() {
                 Ok(store) => {
                     let c = db::Crypto::init(&store);
                     if c.is_key_corrupt() {
-                        log_error!("keychain encryption key is corrupt — encrypted data is \
-                             locked; the key was NOT replaced (Settings → Features to reset)"
+                        notify::error(
+                            notify::Kind::KeyLocked,
+                            "PhraseXp: encrypted phrases are locked",
+                            "The encryption key in your keychain is damaged. Nothing was \
+                             overwritten — see Settings → Features.",
                         );
                     }
                     c
@@ -884,7 +889,7 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_secs(3));
                     match crate::sync::sync_now(&db) {
                         Ok(report) => commands::refresh_after_sync(&report),
-                        Err(e) => crate::debug_log(&format!("startup sync: {e}")),
+                        Err(e) => notify::error(notify::Kind::Sync, "PhraseXp: sync failed", &e.to_string()),
                     }
                 });
             }

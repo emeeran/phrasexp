@@ -175,7 +175,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **4.1** Add `tracing` + `tracing-appender` writing a rotating file log
   (3 × 1 MB) to the app-data dir. Route `debug_log`, every `eprintln!` (including
   `commands.rs:1966,1971`) and every best-effort `let _ =` error through it (M)
-- [ ] **4.2** OS notifications for expansion failure, key locked/corrupt, sync
+- [x] **4.2** OS notifications for expansion failure, key locked/corrupt, sync
   failure and listener restart; at most one per minute per kind (S)
 
 - [ ] Bump the version to 1.11.0, update the changelog, tag.

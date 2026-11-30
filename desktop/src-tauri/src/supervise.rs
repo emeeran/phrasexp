@@ -60,7 +60,11 @@ where
                     Ok(()) => break,
                     Err(p) => {
                         let msg = panic_message(&*p);
-                        log_error!("thread {name} panicked: {msg}");
+                        crate::notify::error(
+                            crate::notify::Kind::ThreadRestart,
+                            "PhraseXp hit an internal error",
+                            &format!("{name} crashed and is restarting: {msg}"),
+                        );
                         update(name, |h| {
                             h.panics += 1;
                             h.last_panic = Some(msg);
