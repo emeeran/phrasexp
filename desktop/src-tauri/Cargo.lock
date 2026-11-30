@@ -3032,6 +3032,7 @@ dependencies = [
  "enigo",
  "futures-util",
  "keyring",
+ "libc",
  "meval",
  "pbkdf2",
  "png 0.17.16",

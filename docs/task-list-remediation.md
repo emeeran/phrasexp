@@ -49,10 +49,10 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **1.17** Every sync path (manual, auto, startup) calls `after_library_change`
   when the report shows changes (`commands.rs:874`, `lib.rs:842`) (XS).
   *Test:* applying a remote tombstone removes the abbreviation from the index.
-- [ ] **2.3** Shell macro drains stdout on a reader thread while waiting, with the
+- [x] **2.3** Shell macro drains stdout on a reader thread while waiting, with the
   cap applied inside the reader (`domain/expand.rs:116-150`) (S).
   *Test:* `head -c 200000 /dev/zero | tr '\0' a` returns capped output, not a timeout.
-- [ ] **2.4** Shell macro: on Unix, spawn in its own process group, join the reader
+- [x] **2.4** Shell macro: on Unix, spawn in its own process group, join the reader
   with the same deadline, and kill the whole group on timeout
   (`domain/expand.rs:138-153`) (S).
   *Test:* `sleep 30 & echo hi` returns `hi` in under 1 s.

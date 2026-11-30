@@ -38,6 +38,98 @@ fn wait_with_timeout(
     }
 }
 
+/// Grace period for stdout to reach EOF after the shell itself exits. A backgrounded
+/// grandchild (`cmd &`) inherits the pipe and may hold it open indefinitely; we take
+/// what has arrived by then instead of blocking.
+const SHELL_EOF_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Run a shell macro, bounded in time and captured output.
+///
+/// stdout is drained on a reader thread *while* the child runs. Reading only after
+/// exit deadlocked any command printing more than the OS pipe buffer (~64 KB): the
+/// child blocked on write, never exited, and hit the timeout. The reader keeps
+/// draining past the cap (discarding) so the child is never blocked on the pipe.
+/// On Unix the child gets its own process group, so a timeout kills grandchildren too.
+fn run_shell(command: &str) -> DomainResult<String> {
+    use std::io::Read;
+    use std::sync::{mpsc, Arc, Mutex};
+
+    let (program, flag) = if cfg!(target_os = "windows") {
+        ("cmd", "/C")
+    } else {
+        ("sh", "-c")
+    };
+    let mut cmd = std::process::Command::new(program);
+    cmd.args([flag, command])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| DomainError::Validation(format!("shell macro: {e}")))?;
+
+    let buf = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let (done_tx, done_rx) = mpsc::channel::<()>();
+    if let Some(mut stdout) = child.stdout.take() {
+        let buf = Arc::clone(&buf);
+        std::thread::spawn(move || {
+            let mut chunk = [0u8; 8192];
+            loop {
+                match stdout.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let mut b = buf.lock().unwrap_or_else(|e| e.into_inner());
+                        let room = SHELL_OUTPUT_CAP.saturating_sub(b.len());
+                        b.extend_from_slice(&chunk[..n.min(room)]);
+                    }
+                }
+            }
+            let _ = done_tx.send(());
+        });
+    } else {
+        let _ = done_tx.send(());
+    }
+
+    let Some(status) = wait_with_timeout(&mut child, SHELL_TIMEOUT) else {
+        kill_tree(&mut child);
+        return Err(DomainError::Validation(format!(
+            "shell macro timed out after {}s: {}",
+            SHELL_TIMEOUT.as_secs(),
+            command
+        )));
+    };
+    if !status.success() {
+        return Err(DomainError::Validation(format!(
+            "shell macro exited with {status}: {command}"
+        )));
+    }
+    // Shell exited; wait briefly for EOF. A grandchild still holding the pipe just
+    // means we return what it has written so far (its reader thread ends with it).
+    let _ = done_rx.recv_timeout(SHELL_EOF_GRACE);
+    let out = buf.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Ok(String::from_utf8_lossy(&out).trim_end().to_string())
+}
+
+/// Kill the child and, on Unix, its whole process group (grandchildren included).
+fn kill_tree(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        if let Ok(pid) = i32::try_from(child.id()) {
+            // SAFETY: plain syscall; a negative pid targets the group we created.
+            unsafe {
+                libc::kill(-pid, libc::SIGKILL);
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 pub fn evaluate_macro(
     m: &Macro,
     inputs: &HashMap<String, String>,
@@ -103,57 +195,7 @@ pub fn evaluate_macro(
             "ai action macro must be evaluated via Db::expand".into(),
         )),
         Macro::Uuid => Ok(uuid::Uuid::new_v4().to_string()),
-        Macro::Shell { command } => {
-            // Bounded shell run: a hung command used to wedge the expansion worker
-            // forever (the child inherits no output consumer and waits on it), and an
-            // enormous stdout used to balloon memory. Timeout + capped capture — the
-            // child is killed on expiry and the error names the timeout.
-            let (program, flag) = if cfg!(target_os = "windows") {
-                ("cmd", "/C")
-            } else {
-                ("sh", "-c")
-            };
-            let mut child = std::process::Command::new(program)
-                .args([flag, command])
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .map_err(|e| DomainError::Validation(format!("shell macro: {e}")))?;
-            let Some(status) = wait_with_timeout(&mut child, SHELL_TIMEOUT) else {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(DomainError::Validation(format!(
-                    "shell macro timed out after {}s: {}",
-                    SHELL_TIMEOUT.as_secs(),
-                    command
-                )));
-            };
-            if !status.success() {
-                return Err(DomainError::Validation(format!(
-                    "shell macro exited with {status}: {command}"
-                )));
-            }
-            // Cap the captured stdout; a truncated tail is safer than unbounded memory.
-            let mut buf = Vec::new();
-            if let Some(mut stdout) = child.stdout.take() {
-                use std::io::Read;
-                let mut chunk = [0u8; 8192];
-                loop {
-                    match stdout.read(&mut chunk) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => {
-                            let room = SHELL_OUTPUT_CAP.saturating_sub(buf.len());
-                            buf.extend_from_slice(&chunk[..n.min(room)]);
-                            if buf.len() >= SHELL_OUTPUT_CAP {
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            let _ = child.wait();
-            Ok(String::from_utf8_lossy(&buf).trim_end().to_string())
-        }
+        Macro::Shell { command } => run_shell(command),
         // Counter needs DB state — resolved in Db::expand.
         Macro::Counter { .. } => Err(DomainError::Validation(
             "counter macro must be evaluated via Db::expand".into(),
@@ -296,6 +338,29 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("timed out"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn macro_shell_large_output_is_capped_not_deadlocked() {
+        // 200 KB > pipe buffer: reading only after exit used to deadlock until timeout.
+        let m = Macro::Shell {
+            command: "head -c 200000 /dev/zero | tr '\\0' a".into(),
+        };
+        let start = std::time::Instant::now();
+        let out = evaluate_macro(&m, &HashMap::new(), fixed_now()).unwrap();
+        assert_eq!(out.len(), SHELL_OUTPUT_CAP);
+        assert!(start.elapsed() < std::time::Duration::from_secs(3));
+    }
+
+    #[test]
+    fn macro_shell_backgrounded_grandchild_does_not_block() {
+        let m = Macro::Shell {
+            command: "sleep 30 & echo hi".into(),
+        };
+        let start = std::time::Instant::now();
+        let out = evaluate_macro(&m, &HashMap::new(), fixed_now()).unwrap();
+        assert_eq!(out, "hi");
+        assert!(start.elapsed() < std::time::Duration::from_secs(1), "took {:?}", start.elapsed());
     }
 
     #[test]
