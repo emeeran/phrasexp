@@ -38,8 +38,13 @@ fn best_literal_suffix<'a>(
     while len >= min_len {
         // Byte slices must land on char boundaries — skip lengths that don't.
         if buffer.is_char_boundary(buffer.len() - len) {
-            if let Some((abbr, ids)) = literals.get_key_value(&buffer[buffer.len() - len..]) {
-                if delayed.contains(abbr) == delayed_only {
+            let start = buffer.len() - len;
+            if let Some((abbr, ids)) = literals.get_key_value(&buffer[start..]) {
+                // Delimiter-mode abbreviations are whole words: the char before must be a
+                // word boundary, so `i` fires on "i " but not on "hi ".
+                if delayed.contains(abbr) == delayed_only
+                    && (!delayed_only || at_word_start(buffer, start))
+                {
                     return Some((abbr.as_str(), ids));
                 }
             }
@@ -47,6 +52,15 @@ fn best_literal_suffix<'a>(
         len -= 1;
     }
     None
+}
+
+/// True if byte index `start` in `buffer` begins a word: start of buffer, or preceded by
+/// a non-alphanumeric char.
+fn at_word_start(buffer: &str, start: usize) -> bool {
+    buffer[..start]
+        .chars()
+        .next_back()
+        .is_none_or(|c| !c.is_alphanumeric())
 }
 
 /// abbreviation -> phrase_ids. Literals are suffix-matched; regexes are pattern-matched
@@ -815,6 +829,10 @@ mod tests {
         let (abbr, ids) = idx.match_delayed("hi sig").unwrap();
         assert_eq!(abbr, "sig");
         assert_eq!(ids, vec!["p1".to_string()]);
+        // Whole word only: start of buffer / after punctuation fires, mid-word doesn't.
+        assert!(idx.match_delayed("sig").is_some());
+        assert!(idx.match_delayed("(sig").is_some());
+        assert!(idx.match_delayed("hisig").is_none());
         // An immediate abbreviation stays immediate.
         let idx2 = AbbrevIndex::from_phrases(&[]);
         assert!(idx2.match_delayed("hi sig").is_none());

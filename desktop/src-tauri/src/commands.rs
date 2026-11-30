@@ -1329,26 +1329,38 @@ fn create_import_phrase(
     }
 }
 
-/// Import AutoHotKey hotstrings (::trigger::replacement format).
-/// Skips exclusion hotstrings (no replacement), directives, and comments.
-#[tauri::command]
-pub fn import_ahk(
-    ahk_text: String,
-    folder_id: Option<String>,
-    state: State<'_, AppState>,
-) -> Result<u32, ApiError> {
-    let folder_id = resolve_folder(&state, folder_id)?;
-
-    let mut count = 0u32;
+/// Parse AutoHotKey hotstrings: `::trigger::replacement` and `:options:trigger::replacement`.
+/// Returns (abbreviation, replacement, execute mode). AHK hotstrings only fire after an
+/// ending character (space, punctuation, Enter) unless the `*` option is set, so that is
+/// mapped to `AfterDelimiter` — importing them as `Immediate` made a hotstring like
+/// `::i::I` fire on every "i" typed, even mid-word. `X` (execute code) hotstrings are
+/// skipped, as are exclusions (no replacement), directives, and comments.
+fn parse_ahk_hotstrings(ahk_text: &str) -> Vec<(String, String, ExecuteMode)> {
+    let mut out = Vec::new();
     for line in ahk_text.lines() {
         let line = line.trim();
         // Skip directives, comments, blank lines.
         if line.starts_with('#') || line.starts_with(';') || line.is_empty() {
             continue;
         }
-        // Match ::trigger::replacement
-        let Some(rest) = line.strip_prefix("::") else {
+        // `:options:` prefix (empty for the plain `::` form).
+        let Some(after_colon) = line.strip_prefix(':') else {
             continue;
+        };
+        let Some(opt_end) = after_colon.find(':') else {
+            continue;
+        };
+        let options = after_colon[..opt_end].to_ascii_lowercase();
+        let rest = &after_colon[opt_end + 1..];
+        if options.contains('x') {
+            continue; // runs AHK code — nothing to expand
+        }
+        // `*` = fire immediately; `*0` turns it back off.
+        let immediate = options.contains('*') && !options.contains("*0");
+        let execute = if immediate {
+            ExecuteMode::Immediate
+        } else {
+            ExecuteMode::AfterDelimiter
         };
         let Some(idx) = rest.find("::") else {
             continue;
@@ -1364,7 +1376,34 @@ pub fn import_ahk(
         if abbr.is_empty() || replacement.is_empty() {
             continue;
         }
-        count += create_import_phrase(&state, &folder_id, abbr, replacement, None)?;
+        out.push((abbr.to_string(), replacement.to_string(), execute));
+    }
+    out
+}
+
+/// Import AutoHotKey hotstrings (see `parse_ahk_hotstrings`).
+#[tauri::command]
+pub fn import_ahk(
+    ahk_text: String,
+    folder_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<u32, ApiError> {
+    let folder_id = resolve_folder(&state, folder_id)?;
+
+    let mut count = 0u32;
+    for (abbr, replacement, execute) in parse_ahk_hotstrings(&ahk_text) {
+        let mut phrase = simple_phrase(
+            folder_id.clone(),
+            &abbr,
+            &replacement,
+            replacement.chars().take(80).collect(),
+        );
+        for t in &mut phrase.triggers {
+            t.execute = execute;
+        }
+        if state.db.create_phrase(&phrase).is_ok() {
+            count += 1;
+        }
     }
     after_library_change(&state, None, false);
     Ok(count)
@@ -2142,6 +2181,38 @@ fn apply_update(existing: Phrase, u: PhraseUpdate) -> DomainResult<Phrase> {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn ahk_hotstrings_map_options_to_execute_mode() {
+        let src = "#Hotstring EndChars -()[]\n\
+                   ; comment\n\
+                   ::i::I\n\
+                   :*:btw::by the way\n\
+                   :C*0:Cmd::Command  ; inline comment\n\
+                   :X:run::MsgBox hi\n\
+                   ::excl::\n";
+        let got = parse_ahk_hotstrings(src);
+        assert_eq!(
+            got,
+            vec![
+                (
+                    "i".to_string(),
+                    "I".to_string(),
+                    ExecuteMode::AfterDelimiter
+                ),
+                (
+                    "btw".to_string(),
+                    "by the way".to_string(),
+                    ExecuteMode::Immediate
+                ),
+                (
+                    "Cmd".to_string(),
+                    "Command".to_string(),
+                    ExecuteMode::AfterDelimiter
+                ),
+            ]
+        );
+    }
 
     #[test]
     fn substitute_template_replaces_param_and_selection() {
