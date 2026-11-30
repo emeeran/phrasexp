@@ -18,7 +18,7 @@ pub fn start(
     max_length: Arc<std::sync::atomic::AtomicU32>,
     max_entries: Arc<std::sync::atomic::AtomicU32>,
 ) {
-    std::thread::spawn(move || {
+    crate::supervise::spawn_supervised("clipboard-history", move || {
         // Created inside the thread (arboard::Clipboard is not guaranteed Send).
         let mut clip = match arboard::Clipboard::new() {
             Ok(c) => c,

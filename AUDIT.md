@@ -72,7 +72,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - [x] `triggers/autotext/expand.rs:393-422` + `listen.rs:478-486` — echo-suppression drops
   ALL key events while `inj_flag` is set, and *user* keystrokes refresh the echo timer, so
   typing during/after an expansion can be swallowed indefinitely. *(correctness)*
-- [ ] Listener threads have no `catch_unwind` (~20 spawn sites); one panic in the evdev
+- [x] Listener threads have no `catch_unwind` (~20 spawn sites); one panic in the evdev
   callback kills that device's reader permanently (the rescan skips `opened` nodes —
   `evdev_listen.rs:60-69`) while `autotext_status` keeps reporting `running: true`
   (listen.rs:849 only runs on normal return). *(observability + ops)*
@@ -139,7 +139,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   `key_to_char` is US-layout only — unmapped keys clear the buffer silently (models.rs:533,
   listen.rs:23).
 - Invalid regex abbreviations silently dropped at index build (index.rs:90), untested.
-- evdev `opened` set never prunes dead nodes (suspend/resume renumbering).
+- **FIXED** — evdev `opened` set never prunes dead nodes (suspend/resume renumbering).
 - `spellcheck_learned` table + ignore list unbounded (user-paced; contrast
   MAX_PHRASE_VERSIONS=50). `clipboard_max_entries = 0` is an advertised unbounded history.
 - **FIXED** — `featuresPanel.svelte:14` — crypto-status IPC failure defaults to "available" (fail-open;

@@ -1840,6 +1840,11 @@ pub struct AutotextStatus {
     pub accessibility_granted: Option<bool>,
     /// macOS only: Secure Input is suppressing global taps (password field focused).
     pub secure_input_active: Option<bool>,
+    /// A supervised background thread panicked or is down, or the last index rebuild
+    /// failed — expansion may be partially broken even though `running` is true.
+    pub degraded: bool,
+    /// Per-thread health (panic counts, last panic message).
+    pub threads: std::collections::BTreeMap<&'static str, crate::supervise::ThreadHealth>,
 }
 
 #[tauri::command]
@@ -1852,6 +1857,8 @@ pub fn autotext_status(state: State<'_, AppState>) -> AutotextStatus {
         abbreviations: state.abbrev_index.lock().map(|i| i.len()).unwrap_or(0),
         accessibility_granted: perms.accessibility_granted,
         secure_input_active: perms.secure_input_active,
+        degraded: crate::supervise::degraded() || INDEX_DEGRADED.load(Ordering::Relaxed),
+        threads: crate::supervise::health(),
     }
 }
 

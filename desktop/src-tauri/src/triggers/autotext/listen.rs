@@ -862,7 +862,15 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
         // Wayland apps; rdev's listen() is XRecord-only, i.e. XWayland apps). Falls back
         // to rdev's XRecord listen when no evdev device is readable (X11 without the
         // `input` group).
-        let shared: Arc<Mutex<dyn FnMut(Event) + Send>> = Arc::new(Mutex::new(callback));
+        // A panic in the callback must stop here. Under rdev it would unwind into C
+        // (XRecord), which aborts the process. Under evdev it killed that device's reader
+        // thread for good while the status kept saying `running`. One bad event is
+        // dropped and recorded; the next one is processed normally.
+        let mut callback = callback;
+        let guarded = move |event: Event| {
+            let _ = crate::supervise::guard("key-listener", || callback(event));
+        };
+        let shared: Arc<Mutex<dyn FnMut(Event) + Send>> = Arc::new(Mutex::new(guarded));
         #[cfg(target_os = "linux")]
         let evdev_ok = crate::triggers::evdev_listen::listen(Arc::clone(&shared));
         #[cfg(not(target_os = "linux"))]

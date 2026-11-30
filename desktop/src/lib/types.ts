@@ -220,6 +220,10 @@ export interface AutotextStatus {
   accessibility_granted?: boolean | null;
   /** macOS only: Secure Input is suppressing global keystroke taps. */
   secure_input_active?: boolean | null;
+  /** A background thread panicked/is down, or the abbreviation index is stale. */
+  degraded?: boolean;
+  /** Per-thread health from the supervisor. */
+  threads?: Record<string, { panics: number; alive: boolean; last_panic: string | null }>;
 }
 
 export interface Settings {

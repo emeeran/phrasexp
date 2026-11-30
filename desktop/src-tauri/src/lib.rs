@@ -3,6 +3,7 @@ mod db;
 mod domain;
 mod hotkey;
 mod platform;
+mod supervise;
 mod sync;
 mod triggers;
 
@@ -127,7 +128,7 @@ pub(crate) fn debug_enabled() -> bool {
 /// The xdotool fork+exec only happens while `needed` is set (see `AppState::refresh_app_poll_needed`);
 /// otherwise a tick is a bool compare + sleep.
 fn start_app_poller(current: Arc<Mutex<Option<String>>>, needed: Arc<AtomicBool>) {
-    std::thread::spawn(move || loop {
+    supervise::spawn_supervised("app-poller", move || loop {
         if needed.load(Ordering::Relaxed) {
             crate::debug_log("app poll: querying window title");
             let title = triggers::app_context::current_window_title();

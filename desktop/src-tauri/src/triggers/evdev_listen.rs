@@ -47,15 +47,22 @@ pub fn listen(callback: SharedCallback) -> bool {
     crate::debug_log(&format!("evdev: {} device(s) opened", devices.len()));
     let supervisor = std::thread::spawn(move || {
         let mut opened: HashSet<String> = HashSet::new();
-        let mut handles = Vec::new();
+        let mut handles: Vec<(String, std::thread::JoinHandle<()>)> = Vec::new();
         for (node, file) in devices {
             opened.insert(node.clone());
-            handles.push(spawn_reader(node, file, Arc::clone(&callback)));
+            handles.push((node.clone(), spawn_reader(node, file, Arc::clone(&callback))));
         }
         loop {
             std::thread::sleep(std::time::Duration::from_millis(RESCAN_INTERVAL_MS));
-            // Drop readers whose device disappeared (Ok(0) / error end).
-            handles.retain(|h| !h.is_finished());
+            // Drop readers whose device disappeared (Ok(0) / error end) and forget their
+            // node, so a node that comes back (suspend/resume renumbering) is reopened.
+            handles.retain(|(node, h)| {
+                let done = h.is_finished();
+                if done {
+                    opened.remove(node);
+                }
+                !done
+            });
             // Open any newly-appeared devices (hotplug, resume renumbering).
             if let Some(devs) = open_devices() {
                 for (node, file) in devs {
@@ -64,7 +71,7 @@ pub fn listen(callback: SharedCallback) -> bool {
                     }
                     crate::debug_log(&format!("evdev: hotplug — opened {node}"));
                     opened.insert(node.clone());
-                    handles.push(spawn_reader(node, file, Arc::clone(&callback)));
+                    handles.push((node.clone(), spawn_reader(node, file, Arc::clone(&callback))));
                 }
             }
             // Every reader died (device swap): reopen from scratch; if nothing is
@@ -76,7 +83,7 @@ pub fn listen(callback: SharedCallback) -> bool {
                         opened.clear();
                         for (node, file) in devs {
                             opened.insert(node.clone());
-                            handles.push(spawn_reader(node, file, Arc::clone(&callback)));
+                            handles.push((node.clone(), spawn_reader(node, file, Arc::clone(&callback))));
                         }
                     }
                     _ => return false,
@@ -139,17 +146,44 @@ fn spawn_reader(
 
 fn open_devices() -> Option<Vec<(String, File)>> {
     let mut out = Vec::new();
-    for entry in read_dir("/dev/input").ok()? {
-        let Ok(entry) = entry else { continue };
+    let mut seen_identity: HashSet<String> = HashSet::new();
+    let mut entries: Vec<_> = read_dir("/dev/input").ok()?.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
         if !name.starts_with("event") {
             continue;
+        }
+        // Some devices expose the same physical keyboard on several nodes; reading both
+        // delivered every key twice. Keep the first node per (name, phys) identity.
+        if let Some(id) = device_identity(&name) {
+            if !seen_identity.insert(id) {
+                crate::debug_log(&format!("evdev: skipping duplicate node {name}"));
+                continue;
+            }
         }
         if let Ok(file) = File::open(entry.path()) {
             out.push((name, file));
         }
     }
     Some(out)
+}
+
+/// `name|phys` from sysfs for an input node, when both are known. Devices without a
+/// physical path (virtual devices) get no identity and are never deduplicated.
+fn device_identity(node: &str) -> Option<String> {
+    let base = format!("/sys/class/input/{node}/device");
+    let read = |f: &str| {
+        std::fs::read_to_string(format!("{base}/{f}"))
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    identity_key(read("name")?.as_str(), read("phys")?.as_str())
+}
+
+fn identity_key(name: &str, phys: &str) -> Option<String> {
+    (!name.is_empty() && !phys.is_empty()).then(|| format!("{name}|{phys}"))
 }
 
 /// Decode one `input_event` record. Only EV_KEY events map to anything; unknown keycodes
@@ -270,6 +304,12 @@ fn map_code(code: u16) -> Option<Key> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identity_requires_name_and_phys() {
+        assert_eq!(identity_key("AT kbd", "isa0060/serio0/input0").as_deref(), Some("AT kbd|isa0060/serio0/input0"));
+        assert_eq!(identity_key("virtual", ""), None);
+    }
 
     fn rec(type_: u16, code: u16, value: i32) -> [u8; RECORD_SIZE] {
         let mut b = [0u8; RECORD_SIZE];

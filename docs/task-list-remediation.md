@@ -126,11 +126,11 @@ Data-loss and freeze bugs only. Nothing structural.
   *Test:* echoes that never stop still release within 1.5 s.
 - [x] **2.6** An RAII guard clears `inj_flag` on drop, panics included (XS).
   *Test:* a panic in the worker → the flag is false afterwards.
-- [ ] **2.7** A `spawn_supervised(name, f)` helper that wraps a thread in
+- [x] **2.7** A `spawn_supervised(name, f)` helper that wraps a thread in
   `catch_unwind`, logs, restarts with backoff (at most 5 times) and updates a shared
   health struct. Convert every thread spawn (about 26) (M).
   *Test:* a panicking closure is restarted and its health shows the restart count.
-- [ ] **2.8** evdev: dedupe devices by `phys`/`uniq` and prune `opened` when a
+- [x] **2.8** evdev: dedupe devices by `phys`/`uniq` and prune `opened` when a
   reader exits (`triggers/evdev_listen.rs:57-68,140-152`) (S)
 - [ ] **2.9** Tray Quit: set a shutdown flag, drain the worker and sync for up to
   2 s, then exit (`lib.rs:805`) (S)
