@@ -51,8 +51,27 @@ pub fn delete_folder(folder_id: String, state: State<'_, AppState>) -> Result<()
 /// hotkeys when an AppHandle is available, and optionally kick off an
 /// export-on-change sync. Every command that creates/deletes/edits library
 /// content ends with the relevant subset of these.
+/// Set when the last abbreviation-index rebuild failed: the live index is stale (phrases
+/// saved since then may not fire). Read by the listener status.
+pub static INDEX_DEGRADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn after_library_change(state: &State<'_, AppState>, app: Option<&tauri::AppHandle>, sync: bool) {
-    let _ = crate::triggers::rebuild_index(&state.db, &state.abbrev_index);
+    // A failed rebuild keeps the previous index (still better than none), but must not
+    // be silent: phrases saved since then won't trigger.
+    match crate::triggers::rebuild_index(&state.db, &state.abbrev_index) {
+        Ok(_) => INDEX_DEGRADED.store(false, Ordering::Relaxed),
+        Err(e) => {
+            INDEX_DEGRADED.store(true, Ordering::Relaxed);
+            eprintln!("[phrasexp] abbreviation index rebuild failed — index is stale: {e}");
+            let target = app.or(APP_HANDLE.get());
+            if let Some(app) = target {
+                let _ = app.emit(
+                    "phrase-error",
+                    format!("Abbreviation index rebuild failed; recent changes may not trigger: {e}"),
+                );
+            }
+        }
+    }
     state.refresh_app_poll_needed();
     // Tell every webview (popup included) the library mutated, so cached lists can
     // refresh on event instead of re-fetching on every focus gain.

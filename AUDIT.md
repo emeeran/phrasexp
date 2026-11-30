@@ -83,7 +83,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - [ ] `sync.rs:126` — snapshot writes *decrypted* sensitive bodies as plaintext JSON to the
   (typically cloud-synced) folder, silently defeating at-rest encryption. `export_library`
   documents the risk (commands.rs:843-845); sync does not. *(security)*
-- [ ] `commands.rs:55` (+ :754) — `let _ = rebuild_index(...)`: a failed rebuild leaves a
+- [x] `commands.rs:55` (+ :754) — `let _ = rebuild_index(...)`: a failed rebuild leaves a
   stale abbreviation index after a "successful" save — phrases silently stop triggering.
   At minimum `debug_log` it. *(observability)*
 - [ ] `commands.rs:1117-1230` — the AutoHotkey import parser has zero tests (all four other
@@ -113,7 +113,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   (`into_inner()`); the DB should too.
 - `lib.rs:792` — tray Quit is a bare `app.exit(0)`; no drain for in-flight injections or
   sync (mid-delivery quit = erased abbreviation, no expansion).
-- `db/repo.rs:737-747` — `reset_database` doesn't tombstone or clear the sync snapshot
+- **FIXED** — `db/repo.rs:737-747` — `reset_database` doesn't tombstone or clear the sync snapshot
   (next sync resurrects everything), isn't crash-atomic, and leaves spellcheck/counters.
 - `triggers/clipboard.rs:26,56,61` — clipboard capture DB-write failures silent; init
   failure kills history permanently with stderr only.

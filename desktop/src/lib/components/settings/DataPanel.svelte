@@ -67,7 +67,14 @@
   }
 
   async function doReset() {
-    if (!confirm("Delete ALL phrases, folders, clipboard, and version history? This cannot be undone.")) return;
+    if (
+      !confirm(
+        "Delete ALL phrases, folders, clipboard, version history, learned spellings and counters? " +
+          "This cannot be undone. Sync is disconnected so the library isn't re-imported; " +
+          "the sync folder itself is left untouched.",
+      )
+    )
+      return;
     try {
       await api.resetDatabase();
       toast("Database reset — restart PhraseXp", "warn");

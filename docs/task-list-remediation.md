@@ -83,7 +83,7 @@ Data-loss and freeze bugs only. Nothing structural.
   folder and count it in the result (`commands.rs:1623-1630`) (XS)
 - [x] **1.5** `run_migrations`: ignore only `duplicate column name` and fail startup
   with a named error on anything else (`db/repo.rs:260`) (XS)
-- [ ] **1.6** `reset_database`: run in a transaction, clear every user table
+- [x] **1.6** `reset_database`: run in a transaction, clear every user table
   including spellcheck/counters, and offer to clear or tombstone the sync file
   (`db/repo.rs:820-831`) (S)
 - [x] **1.7** One `Db::conn()` helper that tolerates poisoning; replace all 46
@@ -105,7 +105,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **1.16** Validate the snapshot per row: skip and count bad phrases; reserve
   "corrupt" for JSON that doesn't parse (`sync.rs:280-287,337-343`) (S).
   *Test:* one bad `content_type` row → the others apply and `skipped = 1`.
-- [ ] **1.18** Replace `let _ = rebuild_index(..)` with logging, a `phrase-error`
+- [x] **1.18** Replace `let _ = rebuild_index(..)` with logging, a `phrase-error`
   event and a degraded status flag (`commands.rs:55,806`) (XS)
 - [x] **1.19** Two-device convergence test covering edit, delete, move, folder
   delete and a passphrase change (`sync.rs` tests) (S)

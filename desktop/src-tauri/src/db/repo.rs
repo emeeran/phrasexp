@@ -957,15 +957,32 @@ impl Db {
     }
 
     /// Reset: delete all user data (phrases, folders, clipboard, versions). Keeps settings.
+    /// Wipe all user data in one transaction (a crash mid-reset used to leave a partial
+    /// library): phrases, versions, folders, clipboard, learned spellings, counters and
+    /// folder tombstones. Settings survive — except the sync folder, which is
+    /// disconnected: otherwise the next sync re-imports the whole library from the
+    /// snapshot. Reconnecting it later is a deliberate "rejoin".
     pub fn reset_database(&self) -> DomainResult<()> {
-        let conn = self.conn();
-        conn.execute_batch(
-            "DELETE FROM phrase_versions; \
-             DELETE FROM clipboard_entries; \
-             DELETE FROM phrases; \
-             DELETE FROM folders;",
-        )
-        .map_err(db_err)?;
+        {
+            let conn = self.conn();
+            let tx = conn.unchecked_transaction().map_err(db_err)?;
+            tx.execute_batch(
+                "DELETE FROM phrase_versions; \
+                 DELETE FROM clipboard_entries; \
+                 DELETE FROM phrases; \
+                 DELETE FROM folders; \
+                 DELETE FROM spellcheck_learned; \
+                 DELETE FROM counters; \
+                 DELETE FROM folder_tombstones;",
+            )
+            .map_err(db_err)?;
+            tx.commit().map_err(db_err)?;
+        }
+        let mut settings = self.load_settings()?;
+        if !settings.sync_dir.is_empty() {
+            settings.sync_dir.clear();
+            self.save_settings(&settings)?;
+        }
         Ok(())
     }
 
@@ -2018,6 +2035,31 @@ mod tests {
             key: None,
         };
         assert!(db.resolve(&trig).unwrap().is_none());
+    }
+
+    #[test]
+    fn reset_database_clears_everything_and_disconnects_sync() {
+        let db = db();
+        let f = new_folder(&db, "Inbox");
+        new_phrase(&db, &f.id, "A", vec![Segment::Text { text: "x".into() }]);
+        db.conn()
+            .execute_batch(
+                "INSERT INTO counters (name, value) VALUES ('n', 3); \
+                 INSERT INTO spellcheck_learned (typo, correction) VALUES ('teh', 'the');",
+            )
+            .unwrap();
+        let mut s = db.load_settings().unwrap();
+        s.sync_dir = "/tmp/somewhere".into();
+        db.save_settings(&s).unwrap();
+
+        db.reset_database().unwrap();
+        let count = |t: &str| -> i64 {
+            db.conn().query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap()
+        };
+        for t in ["phrases", "folders", "counters", "spellcheck_learned"] {
+            assert_eq!(count(t), 0, "{t} not cleared");
+        }
+        assert_eq!(db.load_settings().unwrap().sync_dir, "");
     }
 
     #[test]
