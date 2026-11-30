@@ -222,7 +222,7 @@ Data-loss and freeze bugs only. Nothing structural.
 
 - [x] **6.1** Split `commands.rs` into `commands/{library,folders,ai,import,export,sync,settings,clipboard,system}.rs`
   and move the importers to `io/importers/` (pure move, one PR) (M)
-- [ ] **6.2** Split `repo.rs` by aggregate; move to numbered, transactional
+- [x] **6.2** Split `repo.rs` by aggregate; move to numbered, transactional
   migrations in `db/schema.rs` tracked by `user_version` (M)
 - [ ] **6.3** Add a `DomainError::Database` variant; update the frontend error
   `code` handling (S)
