@@ -199,9 +199,9 @@ Data-loss and freeze bugs only. Nothing structural.
 
 ### Phase 4 — Observability (second half)
 
-- [ ] **4.3** Settings → About → Diagnostics: listener health, injector backend,
+- [x] **4.3** Settings → About → Diagnostics: listener health, injector backend,
   the last 200 log lines, and "Copy report" with secrets redacted (S)
-- [ ] **4.4** `autotext_status` reads supervisor health; the tray icon shows a
+- [x] **4.4** `autotext_status` reads supervisor health; the tray icon shows a
   degraded state (XS)
 - [ ] **4.5** Portable mode: when a DB exists at the other location, ask which one
   to use (`lib.rs:142-155`) (S)

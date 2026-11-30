@@ -145,6 +145,31 @@ fn debug_level() -> u8 {
     })
 }
 
+/// Keep the tray honest (4.4): while a background thread has crashed or the index is
+/// stale, the tooltip says so, since the main window (and its status dot) is usually
+/// hidden. Checks every 10 s and only touches the tray when the state flips.
+fn start_health_watch(app: tauri::AppHandle) {
+    supervise::spawn_supervised("health-watch", move || {
+        let mut shown = false;
+        loop {
+            let degraded =
+                supervise::degraded() || commands::INDEX_DEGRADED.load(Ordering::Relaxed);
+            if degraded != shown {
+                if let Some(tray) = app.tray_by_id("main") {
+                    let tip = if degraded {
+                        "PhraseXp — something isn't working (Settings → About → Diagnostics)"
+                    } else {
+                        "PhraseXp"
+                    };
+                    let _ = tray.set_tooltip(Some(tip));
+                }
+                shown = degraded;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(10));
+        }
+    });
+}
+
 /// Background poller keeping `current_app` fresh (app-scoping + spellcheck exclude).
 /// Only the focused-window title is queried (one cheap X round-trip); app scoping/exclude
 /// tolerate a few seconds of staleness, so the interval is leisurely to minimize idle wakeups.
@@ -882,6 +907,7 @@ pub fn run() {
                 tray = tray.icon(icon);
             }
             tray.build(app)?;
+            start_health_watch(app.handle().clone());
 
             // Sync launch-on-login with stored settings.
             let autolaunch = app.autolaunch();

@@ -274,6 +274,16 @@ export interface SyncReport {
   stored: number;
 }
 
+/** Settings → About → Diagnostics (from the `diagnostics` command). */
+export interface Diagnostics {
+  version: string;
+  os: string;
+  session: string;
+  status: AutotextStatus;
+  log_dir: string | null;
+  log_tail: string[];
+}
+
 /** Runtime status of at-rest encryption (from the `crypto_status` command). */
 export interface CryptoStatus {
   available: boolean;

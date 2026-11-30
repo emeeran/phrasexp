@@ -14,7 +14,11 @@
   <span>{clipboardStore.items.length} clips</span>
   {#if statusStore.autotext?.enabled}
     <span>·</span>
-    <span class="ok">autotext on</span>
+    {#if statusStore.autotext?.degraded}
+      <span class="warn" title="A background part of PhraseXp crashed or the index is stale — see Settings → About → Diagnostics">autotext degraded</span>
+    {:else}
+      <span class="ok">autotext on</span>
+    {/if}
   {/if}
   <span class="spacer"></span>
   <span class="faint">PhraseXp</span>
@@ -34,6 +38,9 @@
   }
   .ok {
     color: var(--ok);
+  }
+  .warn {
+    color: var(--warn, #c80);
   }
   .spacer {
     flex: 1;
