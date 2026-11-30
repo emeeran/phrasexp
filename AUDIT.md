@@ -97,7 +97,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   fractional precision; `.000` can beat a newer `.500` edit. Parse to `DateTime` instead.
 - **FIXED** — `sync.rs:134-139` — remote child folder upserted before its parent → FK violation aborts
   the entire sync permanently for that snapshot.
-- `tauri.conf.json:36` — `csp: null`; no current injection sink exists (no
+- **FIXED** — `tauri.conf.json:36` — `csp: null`; no current injection sink exists (no
   `{@html}`/`innerHTML`), but both webviews render attacker-influenced strings and IPC
   exposes the decrypted AI key (repo.rs:1181-1189 → `get_settings`). Set a strict CSP;
   consider masking the key in `get_settings`.

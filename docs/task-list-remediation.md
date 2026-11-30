@@ -160,7 +160,7 @@ Data-loss and freeze bugs only. Nothing structural.
 
 ### Phase 3 — Security (first half)
 
-- [ ] **3.1** Set a strict CSP in `tauri.conf.json:36`; manually smoke-test both
+- [x] **3.1** Set a strict CSP in `tauri.conf.json:36`; manually smoke-test both
   windows (main + popup), images, and AI streaming (S)
 - [ ] **3.2** `get_settings` returns `has_api_key` / `has_sync_passphrase` booleans,
   with set-only commands for the secrets; update the Settings UI
