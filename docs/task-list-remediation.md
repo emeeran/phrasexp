@@ -215,7 +215,7 @@ Data-loss and freeze bugs only. Nothing structural.
   switching, Esc paths), `PopupAiResult`, `PhraseEditor` (folder change sends
   `folder_id`), `ImportWizard` (M)
 - [x] Unit tests for `diff.ts`, `dates.ts`, the stores and `invoke.ts` (S)
-- [ ] E2E smoke test: `tauri-driver` + WebdriverIO under Xvfb on the Linux CI job,
+- [x] *(plain WebDriver HTTP instead of WebdriverIO; launch + render + IPC + CSP; typing into another app not covered)* E2E smoke test: `tauri-driver` + WebdriverIO under Xvfb on the Linux CI job,
   covering launch, create phrase, and expansion into a text field (M)
 
 ### Phase 6 — Maintainability (start)

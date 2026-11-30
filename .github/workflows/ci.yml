@@ -84,6 +84,15 @@ jobs:
         working-directory: desktop
         run: npm run tauri build -- --bundles ${{ matrix.bundles }}
 
+      # End-to-end smoke: drive the release binary through tauri-driver under Xvfb.
+      - name: E2E smoke (Linux)
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: |
+          sudo apt-get install -y webkit2gtk-driver xvfb
+          cargo install tauri-driver --locked
+          xvfb-run -a npm run e2e -- src-tauri/target/release/phrasexp
+
       - uses: actions/upload-artifact@v4
         with:
           name: phrasexp-${{ matrix.os }}
