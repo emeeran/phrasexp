@@ -101,7 +101,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   `{@html}`/`innerHTML`), but both webviews render attacker-influenced strings and IPC
   exposes the decrypted AI key (repo.rs:1181-1189 → `get_settings`). Set a strict CSP;
   consider masking the key in `get_settings`.
-- `commands.rs:217-224` — `read_image` path check doesn't canonicalize; `..`-style escapes
+- **FIXED** — `commands.rs:217-224` — `read_image` path check doesn't canonicalize; `..`-style escapes
   let the webview read any `*.png` on disk. (save_image is clean; no size caps on
   `save_image`/import payloads either — memory DoS from a compromised webview.)
 - **FIXED** — `commands.rs:1405` — imported folder creation swallowed (`let _ =`); deferred folders can

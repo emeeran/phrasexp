@@ -232,6 +232,8 @@ pub fn save_image(app: tauri::AppHandle, data_url: String) -> Result<String, Api
                 "image must be a PNG data URL".into(),
             ))
         })?;
+    // base64 is 4/3 of the decoded size: refuse before decoding a huge payload.
+    check_size("image", b64.len() / 4 * 3, MAX_IMAGE_BYTES)?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(b64)
         .map_err(|e| ApiError::from(DomainError::Validation(format!("image decode: {e}"))))?;
@@ -244,18 +246,43 @@ pub fn save_image(app: tauri::AppHandle, data_url: String) -> Result<String, Api
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Largest image the editor may store (decoded bytes).
+const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+/// Largest import file any importer accepts.
+const MAX_IMPORT_BYTES: usize = 20 * 1024 * 1024;
+
+/// Refuse oversized payloads with a named error before parsing them.
+fn check_size(what: &str, len: usize, max: usize) -> Result<(), ApiError> {
+    if len > max {
+        return Err(ApiError::from(DomainError::Validation(format!(
+            "{what} is too large ({:.1} MB; the limit is {} MB)",
+            len as f64 / 1_048_576.0,
+            max / 1_048_576
+        ))));
+    }
+    Ok(())
+}
+
+/// `path`, resolved, if it is a PNG inside `dir`. Both sides are canonicalized:
+/// `Path::starts_with` compares components, so `images/../../x.png` used to pass.
+fn stored_image_path(dir: &std::path::Path, path: &std::path::Path) -> Option<std::path::PathBuf> {
+    let dir = dir.canonicalize().ok()?;
+    let p = path.canonicalize().ok()?;
+    let png = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+    (png && p.starts_with(&dir) && p.is_file()).then_some(p)
+}
+
 /// Read one of OUR stored images back as a data URL (editor preview only) — rejects
 /// anything outside the images dir so the command can't probe arbitrary files.
 #[tauri::command]
 pub fn read_image(app: tauri::AppHandle, path: String) -> Result<String, ApiError> {
     let dir = crate::data_dir(&app).join("images");
-    let p = std::path::Path::new(&path);
-    if !p.starts_with(&dir) || p.extension().is_none_or(|e| !e.eq_ignore_ascii_case("png")) {
+    let Some(p) = stored_image_path(&dir, std::path::Path::new(&path)) else {
         return Err(ApiError::from(DomainError::Validation(
             "not an app-stored image".into(),
         )));
-    }
-    let bytes = std::fs::read(p)
+    };
+    let bytes = std::fs::read(&p)
         .map_err(|e| ApiError::from(DomainError::Validation(format!("image read: {e}"))))?;
     Ok(format!(
         "data:image/png;base64,{}",
@@ -1141,6 +1168,7 @@ pub fn import_csv(
     folder_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<u32, ApiError> {
+    check_size("import file", csv_text.len(), MAX_IMPORT_BYTES)?;
     let folder_id = resolve_folder(&state, folder_id)?;
 
     let mut rdr = csv::ReaderBuilder::new()
@@ -1350,6 +1378,7 @@ pub fn import_textexpander(
     folder_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<u32, ApiError> {
+    check_size("import file", csv_text.len(), MAX_IMPORT_BYTES)?;
     let folder_id = resolve_folder(&state, folder_id)?;
     let mut count = 0u32;
     for (abbr, body, label) in parse_textexpander_csv(&csv_text) {
@@ -1366,6 +1395,7 @@ pub fn import_espanso(
     folder_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<u32, ApiError> {
+    check_size("import file", yaml_text.len(), MAX_IMPORT_BYTES)?;
     let folder_id = resolve_folder(&state, folder_id)?;
     let mut count = 0u32;
     for (trigger, body, label) in parse_espanso_yaml(&yaml_text) {
@@ -1407,6 +1437,7 @@ pub fn import_ahk(
     folder_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<u32, ApiError> {
+    check_size("import file", ahk_text.len(), MAX_IMPORT_BYTES)?;
     let folder_id = resolve_folder(&state, folder_id)?;
 
     let mut count = 0u32;
@@ -1450,6 +1481,7 @@ pub fn import_atext(
     folder_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<u32, ApiError> {
+    check_size("import file", atext_text.len(), MAX_IMPORT_BYTES)?;
     // aText exports both binary .atext AND JSON. If the input is JSON, delegate to the JSON
     // importer (it understands aText's numeric-key schema); the binary regex parser below
     // would otherwise yield 0 phrases on a JSON file.
@@ -1603,6 +1635,7 @@ pub fn import_json(
     folder_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<u32, ApiError> {
+    check_size("import file", json_text.len(), MAX_IMPORT_BYTES)?;
     #[derive(serde::Deserialize)]
     struct LibraryImport {
         #[serde(default)]
@@ -2287,6 +2320,28 @@ fn apply_update(existing: Phrase, u: PhraseUpdate) -> DomainResult<Phrase> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stored_image_path_rejects_traversal_and_non_png() {
+        let root = std::env::temp_dir().join(format!("phrasexp-img-{}", uuid::Uuid::new_v4()));
+        let images = root.join("images");
+        std::fs::create_dir_all(&images).unwrap();
+        std::fs::write(images.join("ok.png"), b"x").unwrap();
+        std::fs::write(root.join("outside.png"), b"x").unwrap();
+        std::fs::write(images.join("note.txt"), b"x").unwrap();
+        assert!(stored_image_path(&images, &images.join("ok.png")).is_some());
+        assert!(stored_image_path(&images, &images.join("../outside.png")).is_none());
+        assert!(stored_image_path(&images, &images.join("note.txt")).is_none());
+        assert!(stored_image_path(&images, &images.join("missing.png")).is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn size_check_names_the_limit() {
+        assert!(check_size("import file", 10, 20).is_ok());
+        let e = check_size("import file", MAX_IMPORT_BYTES + 1, MAX_IMPORT_BYTES).unwrap_err();
+        assert!(format!("{e:?}").contains("too large"));
+    }
 
     #[test]
     fn secrets_are_redacted_and_placeholders_keep_the_stored_value() {

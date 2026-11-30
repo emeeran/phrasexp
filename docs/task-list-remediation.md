@@ -165,9 +165,9 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **3.2** `get_settings` returns `has_api_key` / `has_sync_passphrase` booleans,
   with set-only commands for the secrets; update the Settings UI
   (`commands.rs:2005-2007`) (S)
-- [ ] **3.3** `read_image`: `canonicalize()` both paths before `starts_with`
+- [x] **3.3** `read_image`: `canonicalize()` both paths before `starts_with`
   (`commands.rs:231-239`) (XS). *Test:* a `..` path is rejected.
-- [ ] **3.4** Size caps: images 10 MB, imports 20 MB, rejected with a named error
+- [x] **3.4** Size caps: images 10 MB, imports 20 MB, rejected with a named error
   (`commands.rs:208` + importers) (XS)
 
 ### Phase 4 — Observability (first half)
