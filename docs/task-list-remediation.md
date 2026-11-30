@@ -178,7 +178,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [x] **4.2** OS notifications for expansion failure, key locked/corrupt, sync
   failure and listener restart; at most one per minute per kind (S)
 
-- [ ] Bump the version to 1.11.0, update the changelog, tag.
+- [x] Bump the version to 1.11.0, update the changelog (tag not pushed — owner cuts the release).
 
 ---
 

@@ -1,5 +1,64 @@
 # Changelog
 
+## 1.11.0 — 2026-11-30
+
+Robustness, security and observability work from `docs/task-list-remediation.md`.
+
+### Changed (behaviour)
+- **Every expansion runs on a dedicated worker.** A slow macro (shell, `{cite}`,
+  AI, a nested AI phrase) no longer freezes typing, spellcheck or hotkeys (2.1).
+- **Clipboard history "Max entries = 0" now means "keep none"**; it used to mean
+  unlimited (2.19).
+- **Factory reset disconnects sync**, so the library isn't re-imported from the
+  sync folder. The folder itself is left untouched (1.6).
+- **Saving a phrase checks its abbreviation.** Literal abbreviations over 64 bytes
+  and regex abbreviations that don't compile are rejected (2.13, 2.14).
+
+### Added
+- **Log file** at `<app data>/logs/phrasexp.log`, rotated at 1 MB (4.1).
+- **Desktop notifications** for expansion, sync and keychain failures and for
+  thread restarts, at most one a minute per kind (4.2).
+- **"Never record from" list** for clipboard history. Copies a password manager
+  marks as concealed are skipped automatically (2.18).
+- **Folder deletions sync** between devices (1.13).
+
+### Fixed
+- Background threads restart after a crash, and the listener status reports
+  degraded health (2.7). A crashed expansion can't leave keys swallowed (2.6), and
+  echo suppression is capped at 1.5 s (2.5).
+- The clipboard is restored after every paste, including failed ones, and images
+  are kept. Leaving the AI flow with Esc hands the clipboard back (2.15–2.17).
+- Sync:
+  - Timestamps are compared as instants (1.14).
+  - Folders are applied parents first (1.15).
+  - One unreadable row no longer stalls sync (1.16).
+- Database:
+  - A crash while holding the database lock no longer breaks the database for the
+    rest of the session (1.7).
+  - Real migration errors stop startup with a message (1.5).
+- Encrypt-at-rest toggle errors are reported, and the setting is reverted (1.9).
+- Import: a folder that fails to create is replaced by the target folder (1.4).
+- Shell and listener:
+  - `{cursor}` works with `{delay}` after it (2.12).
+  - The spellcheck undo can't fire long after a correction (2.11).
+- evdev:
+  - Devices are re-opened after suspend/resume (2.8).
+  - Duplicate nodes are ignored (2.8).
+- Quit waits for an in-flight expansion or sync (2.9).
+- The "Never expand in" list now works on its own; it needed another feature to
+  enable window-title polling.
+
+### Security
+- Strict content security policy for both windows (3.1).
+- The AI key and sync passphrase are no longer sent to the webview (3.2).
+- Image reads can't escape the images folder (3.3).
+- Size limits: images 10 MB, imports 20 MB (3.4).
+
+### CI
+- `core/` is linted (0.2).
+- Rust and frontend coverage are reported (0.3).
+- Audit files are excluded from `git archive` (0.5).
+
 ## 1.10.1 — 2026-11-30 (hotfix)
 
 Data-loss and freeze fixes from `docs/task-list-remediation.md`.
