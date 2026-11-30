@@ -138,6 +138,12 @@ fn decode_body_json(raw: &str, crypto: Option<&Crypto>) -> String {
     }
 }
 
+/// True for the errors an idempotent additive migration produces on a DB that already
+/// has the change: `ALTER TABLE … ADD COLUMN` on an existing column.
+fn is_benign_migration_error(e: &rusqlite::Error) -> bool {
+    e.to_string().contains("duplicate column name")
+}
+
 pub struct Db {
     conn: Mutex<Connection>,
     /// Encryption layer (set once at desktop startup). `None` in tests / when the keychain is
@@ -270,7 +276,17 @@ impl Db {
              id TEXT PRIMARY KEY, name TEXT NOT NULL, prompt_template TEXT NOT NULL, \
              sort_order INTEGER NOT NULL DEFAULT 0, builtin INTEGER NOT NULL DEFAULT 0)",
         ] {
-            let _ = conn.execute(stmt, []);
+            // Additive migrations re-run on every start, so "duplicate column" (and
+            // IF NOT EXISTS) is the expected no-op. Anything else — a locked or full
+            // disk, a malformed DB — must stop startup with a named error instead of
+            // running against a half-migrated schema.
+            if let Err(e) = conn.execute(stmt, []) {
+                if !is_benign_migration_error(&e) {
+                    return Err(DomainError::Validation(format!(
+                        "database migration failed ({e}): {stmt}"
+                    )));
+                }
+            }
         }
         for (i, (id, name, template)) in
             crate::domain::models::BUILTIN_AI_ACTIONS.iter().enumerate()
@@ -1934,6 +1950,19 @@ mod tests {
             key: None,
         };
         assert!(db.resolve(&trig).unwrap().is_none());
+    }
+
+    #[test]
+    fn migrations_are_rerunnable_and_classify_errors() {
+        let db = db();
+        db.run_migrations().expect("second run is a no-op");
+        let conn = db.conn();
+        let dup = conn
+            .execute("ALTER TABLE folders ADD COLUMN enabled INTEGER", [])
+            .unwrap_err();
+        assert!(is_benign_migration_error(&dup));
+        let real = conn.execute("ALTER TABLE no_such_table ADD COLUMN x INTEGER", []).unwrap_err();
+        assert!(!is_benign_migration_error(&real));
     }
 
     #[test]

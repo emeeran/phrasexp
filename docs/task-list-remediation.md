@@ -79,9 +79,9 @@ Data-loss and freeze bugs only. Nothing structural.
 
 - [x] **1.2** `update_phrase` returns the `updated_at` it actually wrote
   (`db/repo.rs:698,703`) (XS)
-- [ ] **1.4** Import: propagate folder-creation errors, or fall back to the target
+- [x] **1.4** Import: propagate folder-creation errors, or fall back to the target
   folder and count it in the result (`commands.rs:1623-1630`) (XS)
-- [ ] **1.5** `run_migrations`: ignore only `duplicate column name` and fail startup
+- [x] **1.5** `run_migrations`: ignore only `duplicate column name` and fail startup
   with a named error on anything else (`db/repo.rs:260`) (XS)
 - [ ] **1.6** `reset_database`: run in a transaction, clear every user table
   including spellcheck/counters, and offer to clear or tombstone the sync file

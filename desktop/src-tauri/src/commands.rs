@@ -1645,14 +1645,24 @@ pub fn import_json(
     }
     for f in pending {
         let new_id = Uuid::new_v4().to_string();
-        let _ = state.db.create_folder(&Folder {
+        // Map only to a folder that really exists: a swallowed create error used to
+        // leave phrases pointing at a missing folder (FK failure → silently dropped).
+        // On failure the phrases fall back to the target folder below.
+        match state.db.create_folder(&Folder {
             id: new_id.clone(),
-            name: f.name,
+            name: f.name.clone(),
             parent_id: folder_id.clone(),
             created_at: now_iso(),
             enabled: f.enabled,
-        });
-        folder_map.insert(f.id, new_id);
+        }) {
+            Ok(_) => {
+                folder_map.insert(f.id, new_id);
+            }
+            Err(e) => {
+                crate::debug_log(&format!("import: folder {:?} not created ({e}); using target", f.name));
+                folder_map.insert(f.id, folder_id.clone().unwrap_or_default());
+            }
+        }
     }
 
     // Phrases: pre-assign fresh IDs so Nested-macro phrase_id refs can be remapped.

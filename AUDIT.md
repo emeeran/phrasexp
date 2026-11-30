@@ -104,9 +104,9 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - `commands.rs:217-224` — `read_image` path check doesn't canonicalize; `..`-style escapes
   let the webview read any `*.png` on disk. (save_image is clean; no size caps on
   `save_image`/import payloads either — memory DoS from a compromised webview.)
-- `commands.rs:1405` — imported folder creation swallowed (`let _ =`); deferred folders can
+- **FIXED** — `commands.rs:1405` — imported folder creation swallowed (`let _ =`); deferred folders can
   vanish while the import reports success.
-- `db/repo.rs:189-244` — `run_migrations` ignores every `ALTER TABLE` error; a real failure
+- **FIXED** — `db/repo.rs:189-244` — `run_migrations` ignores every `ALTER TABLE` error; a real failure
   (locked/disk-full) is indistinguishable from the expected duplicate-column.
 - **FIXED** — `db/repo.rs:277` (~60 sites) — `conn.lock().unwrap()` on the DB: one panic while holding
   the lock poisons it process-wide. Everywhere else tolerates poisoning
