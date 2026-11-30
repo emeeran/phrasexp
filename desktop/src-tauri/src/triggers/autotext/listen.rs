@@ -306,6 +306,23 @@ fn spawn_sentence_review(
 
 /// US-layout mapping of a physical key (+ shift state) to the typed character, if printable.
 /// Unknown/unmapped keys return None (the caller treats that as "reset the buffer").
+/// The character a key press typed. Prefers the layout-aware translation the event
+/// source attached (`event.name`: the OS's on X11/macOS/Windows, xkbcommon's on
+/// evdev), so non-US layouts type what's printed on their keys. Falls back to the
+/// US table when there's no single printable character (dead keys, no translation).
+pub fn event_char(name: Option<&str>, key: Key, shifted: bool) -> Option<char> {
+    if let Some(n) = name {
+        let mut it = n.chars();
+        if let (Some(c), None) = (it.next(), it.next()) {
+            if !c.is_control() {
+                return Some(c);
+            }
+        }
+    }
+    key_to_char(key, shifted)
+}
+
+/// US-QWERTY fallback for [`event_char`].
 pub fn key_to_char(key: Key, shifted: bool) -> Option<char> {
     use Key::*;
     let c = match key {
@@ -678,7 +695,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                         pending = None;
                         return;
                     }
-                    if let Some(ch) = key_to_char(key, shift) {
+                    if let Some(ch) = event_char(event.name.as_deref(), key, shift) {
                         // 1.4: a parked delayed abbreviation decides its fate on this char.
                         if let Some(p) = pending.take() {
                             match transition_pending(&p, ch, &buffer) {
@@ -1013,6 +1030,13 @@ mod tests {
 
     #[test]
     fn key_mapping_letters_digits_shift() {
+        // Layout-aware name wins (AZERTY: the physical Q key types 'a').
+        assert_eq!(event_char(Some("a"), Key::KeyQ, false), Some('a'));
+        assert_eq!(event_char(Some("é"), Key::Num2, false), Some('é'));
+        // Control strings, multi-char names, or none → US table.
+        assert_eq!(event_char(Some("\r"), Key::KeyA, false), Some('a'));
+        assert_eq!(event_char(Some("ab"), Key::KeyB, false), Some('b'));
+        assert_eq!(event_char(None, Key::KeyA, true), Some('A'));
         assert_eq!(key_to_char(Key::KeyA, false), Some('a'));
         assert_eq!(key_to_char(Key::KeyA, true), Some('A'));
         assert_eq!(key_to_char(Key::Num5, false), Some('5'));

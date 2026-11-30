@@ -68,6 +68,8 @@ png = "0.17"
 keyring = { version = "3", features = ["sync-secret-service"] }
 # Native Wayland clipboard (wl-data-control): without it arboard rides XWayland only.
 arboard = { version = "3", features = ["wayland-data-control"] }
+# Layout-aware key → character translation for the evdev (Wayland) listener (7.1).
+xkbcommon = { version = "0.8", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }

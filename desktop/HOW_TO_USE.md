@@ -445,6 +445,14 @@ To run PhraseXp from a USB stick (database next to the executable):
   - On **X11**: rdev uses XRecord (no extra permissions needed). If it still doesn't work, some
     compositors may block XRecord.
 
+### Abbreviations don't match on a non-US keyboard (AZERTY, QWERTZ, Dvorak…)
+- PhraseXp reads the characters your layout produces. On X11, macOS and Windows that
+  comes from the system. On Wayland (evdev), it reads your layout from
+  `XKB_DEFAULT_LAYOUT`, then `/etc/default/keyboard`, then `localectl status`. If
+  more than one layout is configured, the first one is used.
+- If the wrong layout is detected, start PhraseXp with it set explicitly, for example
+  `XKB_DEFAULT_LAYOUT=fr XKB_DEFAULT_VARIANT=azerty phrasexp`.
+
 ### Hotkey popup types into the popup, not my app
 - The popup now hides before injecting (120ms settle delay). If you still see this, the target app
   may grab focus aggressively. Try the **Copy** button instead, then paste manually (Ctrl+V).

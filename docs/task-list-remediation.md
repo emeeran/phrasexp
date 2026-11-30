@@ -229,7 +229,7 @@ Data-loss and freeze bugs only. Nothing structural.
 
 ### Phase 7 — First enhancements
 
-- [ ] **7.1** Keyboard-layout-aware capture: get the OS-translated character (XKB on
+- [x] **7.1** Keyboard-layout-aware capture: get the OS-translated character (XKB on
   Linux, `ToUnicodeEx` on Windows, `UCKeyTranslate` on macOS) instead of
   `key_to_char` (`triggers/autotext/listen.rs:306`); keep keycodes for hotkeys (M).
   *Test:* AZERTY/QWERTZ fixtures.

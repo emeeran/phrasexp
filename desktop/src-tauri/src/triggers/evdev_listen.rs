@@ -116,23 +116,33 @@ fn spawn_reader(
                 Ok(0) => break, // device gone (unplugged): stop reading it
                 Ok(n) => {
                     for ev in buf[..n].as_chunks::<RECORD_SIZE>().0 {
+                        let val = i32::from_ne_bytes([ev[20], ev[21], ev[22], ev[23]]);
+                        let type_ = u16::from_ne_bytes([ev[16], ev[17]]);
+                        let code = u16::from_ne_bytes([ev[18], ev[19]]);
+                        // Layout-aware character for presses (7.1); every key up/down
+                        // also updates the shared modifier state, mapped key or not.
+                        let ch = if type_ == 1 && val != 2 {
+                            crate::triggers::xkb_translate::feed(code, val)
+                        } else {
+                            None
+                        };
                         let Some(event_type) = decode(ev) else {
                             continue;
                         };
-                        // `*` = autorepeat (kernel value 2), as opposed to a physical
-                        // press (1). Splits "keyboard chatter" from "held key too long".
-                        let val = i32::from_ne_bytes([ev[20], ev[21], ev[22], ev[23]]);
+                        if debug {
+                            // `*` = autorepeat (kernel value 2) vs a physical press (1).
+                            crate::debug_log(&format!(
+                                "evdev {tag}{}: {event_type:?} → {ch:?}",
+                                if val == 2 { "*" } else { "" }
+                            ));
+                        }
                         // into_inner: a poisoned lock must not kill the listener.
                         let mut cb = callback.lock().unwrap_or_else(|e| e.into_inner());
+                        // `name` carries the translated character, as rdev's own
+                        // listeners do with the OS's translation.
                         cb(Event {
                             time: SystemTime::now(),
-                            name: debug.then(|| {
-                                if val == 2 {
-                                    format!("{tag}*")
-                                } else {
-                                    tag.to_string()
-                                }
-                            }),
+                            name: ch.map(String::from),
                             event_type,
                         });
                     }
