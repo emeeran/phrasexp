@@ -574,11 +574,16 @@ pub async fn ai_decide(
     match decision.as_str() {
         "replace" | "insert" => {
             let _ = state.ai_result.lock().map(|mut g| *g = None);
-            if decision == "insert" {
-                state.injector.move_right(1)?;
-            }
-            state.injector.paste_text(&chosen)?;
+            // Restore on every outcome: a failed caret move or paste used to `?` out
+            // first, leaving the selection copy on the clipboard for good.
+            let delivered = (|| {
+                if decision == "insert" {
+                    state.injector.move_right(1)?;
+                }
+                state.injector.paste_text(&chosen)
+            })();
             restore_clipboard(pending.old_clipboard);
+            delivered?;
             Ok(chosen)
         }
         "copy" => {
@@ -794,6 +799,27 @@ pub fn ai_cancel(state: State<'_, AppState>) {
     state
         .ai_cancel
         .store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Abandon a captured selection (Esc in the AI action list): clear the slot and
+/// put the user's prior clipboard back. No-op when nothing is pending.
+#[tauri::command]
+pub fn ai_dismiss_selection(state: State<'_, AppState>) {
+    let ctx = state.ai_selection.lock().ok().and_then(|mut g| g.take());
+    if let Some(ctx) = ctx {
+        restore_or_clear_clipboard(ctx.old_clipboard);
+    }
+}
+
+/// Like `restore_clipboard`, but an empty prior clipboard is restored as empty
+/// rather than leaving our copy of the selection behind.
+fn restore_or_clear_clipboard(clip_text: Option<String>) {
+    if let Ok(mut c) = arboard::Clipboard::new() {
+        let _ = match clip_text {
+            Some(prev) => c.set_text(&prev),
+            None => c.clear(),
+        };
+    }
 }
 
 /// Put `clip_text` back on the clipboard (no-op on None) — used to hand back the

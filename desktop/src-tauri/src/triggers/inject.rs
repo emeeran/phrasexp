@@ -314,24 +314,86 @@ fn clip_image(path: &str) -> DomainResult<arboard::ImageData<'static>> {
 /// (LibreOffice / Electron over IPC) that the previous 80ms race intermittently lost.
 const CLIPBOARD_PASTE_SETTLE_MS: u64 = 200;
 
+/// What a clipboard guard needs from a clipboard (arboard in the app, a fake in tests).
+pub(crate) trait ClipboardAccess {
+    fn get_text(&mut self) -> Option<String>;
+    fn get_image(&mut self) -> Option<arboard::ImageData<'static>>;
+    fn set_text(&mut self, text: &str);
+    fn set_image(&mut self, img: arboard::ImageData<'static>);
+    fn clear(&mut self);
+}
+
+impl ClipboardAccess for arboard::Clipboard {
+    fn get_text(&mut self) -> Option<String> {
+        arboard::Clipboard::get_text(self).ok().filter(|s| !s.is_empty())
+    }
+    fn get_image(&mut self) -> Option<arboard::ImageData<'static>> {
+        arboard::Clipboard::get_image(self).ok().map(|i| i.to_owned_img())
+    }
+    fn set_text(&mut self, text: &str) {
+        let _ = arboard::Clipboard::set_text(self, text);
+    }
+    fn set_image(&mut self, img: arboard::ImageData<'static>) {
+        let _ = arboard::Clipboard::set_image(self, img);
+    }
+    fn clear(&mut self) {
+        let _ = arboard::Clipboard::clear(self);
+    }
+}
+
+/// Snapshot of the user's clipboard, put back when the guard drops: on success, on
+/// error, and on panic. Text and images are both kept (images used to be destroyed),
+/// and an empty clipboard is restored as empty so our pasted content — possibly a
+/// sensitive phrase — doesn't linger.
+pub(crate) struct ClipboardGuard<'a, C: ClipboardAccess> {
+    clip: &'a mut C,
+    text: Option<String>,
+    image: Option<arboard::ImageData<'static>>,
+}
+
+impl<'a, C: ClipboardAccess> ClipboardGuard<'a, C> {
+    pub(crate) fn capture(clip: &'a mut C) -> Self {
+        let text = clip.get_text();
+        // Only look for an image when there's no text: a rich copy often carries both,
+        // and the text is what the user expects back.
+        let image = if text.is_none() { clip.get_image() } else { None };
+        Self { clip, text, image }
+    }
+
+    /// The guarded clipboard, for setting the paste content.
+    pub(crate) fn clipboard(&mut self) -> &mut C {
+        self.clip
+    }
+}
+
+impl<C: ClipboardAccess> Drop for ClipboardGuard<'_, C> {
+    fn drop(&mut self) {
+        if let Some(t) = self.text.take() {
+            self.clip.set_text(&t);
+        } else if let Some(img) = self.image.take() {
+            self.clip.set_image(img);
+        } else {
+            self.clip.clear();
+        }
+    }
+}
+
 /// Put content on the clipboard via `set`, trigger a paste (Ctrl+V) via `paste`, then — after a
 /// short settle — restore the user's prior clipboard. Shared by the text and HTML paths so both
-/// save/restore (HTML used to clobber). Always restores: a readback gate would false-negative on
-/// clipboard managers (Klipper/GPaste), and the blocking call makes an intervening copy impossible.
+/// save/restore (HTML used to clobber). Always restores, on every outcome, via
+/// [`ClipboardGuard`]: a readback gate would false-negative on clipboard managers
+/// (Klipper/GPaste), and the blocking call makes an intervening copy impossible.
 fn paste_with_clipboard(
     set: impl FnOnce(&mut arboard::Clipboard) -> Result<(), arboard::Error>,
     paste: impl FnOnce() -> DomainResult<()>,
 ) -> DomainResult<()> {
     let mut clip = arboard::Clipboard::new()
         .map_err(|e| DomainError::Validation(format!("clipboard: {e}")))?;
-    let saved = clip.get_text().ok().filter(|s| !s.is_empty());
-    set(&mut clip).map_err(|e| DomainError::Validation(format!("clipboard set: {e}")))?;
+    let mut guard = ClipboardGuard::capture(&mut clip);
+    set(guard.clipboard()).map_err(|e| DomainError::Validation(format!("clipboard set: {e}")))?;
     paste()?;
-    // Let the target app read the clipboard, then restore the user's prior clipboard.
+    // Let the target app read the clipboard; the guard restores on drop.
     std::thread::sleep(std::time::Duration::from_millis(CLIPBOARD_PASTE_SETTLE_MS));
-    if let Some(prev) = saved {
-        let _ = clip.set_text(&prev);
-    }
     Ok(())
 }
 
@@ -761,6 +823,63 @@ pub(crate) mod test_injector {
             chunks,
             vec![crate::domain::models::OutChunk::Text("once".into())]
         );
+    }
+
+    #[derive(Default)]
+    struct FakeClip {
+        text: Option<String>,
+        image: Option<arboard::ImageData<'static>>,
+    }
+    impl super::ClipboardAccess for FakeClip {
+        fn get_text(&mut self) -> Option<String> {
+            self.text.clone()
+        }
+        fn get_image(&mut self) -> Option<arboard::ImageData<'static>> {
+            self.image.clone()
+        }
+        fn set_text(&mut self, t: &str) {
+            self.text = Some(t.into());
+            self.image = None;
+        }
+        fn set_image(&mut self, i: arboard::ImageData<'static>) {
+            self.image = Some(i);
+            self.text = None;
+        }
+        fn clear(&mut self) {
+            self.text = None;
+            self.image = None;
+        }
+    }
+
+    #[test]
+    fn clipboard_guard_restores_on_error_and_keeps_images() {
+        use super::{ClipboardAccess, ClipboardGuard};
+        // Text: restored even when the paste step fails.
+        let mut c = FakeClip { text: Some("mine".into()), image: None };
+        fn paste_then_fail(c: &mut FakeClip) -> Result<(), ()> {
+            let mut g = ClipboardGuard::capture(c);
+            g.clipboard().set_text("secret phrase");
+            Err(())
+        }
+        assert!(paste_then_fail(&mut c).is_err());
+        assert_eq!(c.text.as_deref(), Some("mine"));
+
+        // Image: kept, not destroyed.
+        let img = arboard::ImageData { width: 1, height: 1, bytes: vec![1, 2, 3, 4].into() };
+        let mut c = FakeClip { text: None, image: Some(img.clone()) };
+        {
+            let mut g = ClipboardGuard::capture(&mut c);
+            g.clipboard().set_text("x");
+        }
+        assert_eq!(c.image.as_ref().map(|i| i.bytes.to_vec()), Some(vec![1, 2, 3, 4]));
+
+        // Empty before → empty after (no leftover pasted content).
+        let mut c = FakeClip::default();
+        {
+            let mut g = ClipboardGuard::capture(&mut c);
+            g.clipboard().set_text("sensitive");
+        }
+        assert!(c.text.is_none() && c.image.is_none());
     }
 
     #[test]

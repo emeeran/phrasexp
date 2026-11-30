@@ -143,11 +143,11 @@ Data-loss and freeze bugs only. Nothing structural.
   clear message (`domain/models.rs`) (XS)
 - [x] **2.14** Reject invalid regex abbreviations on save, and log them at index
   build (`triggers/autotext/index.rs:119`) (XS). *Test included.*
-- [ ] **2.15** `ClipboardGuard`: snapshot text and image, restore on `Drop`; use it
+- [x] **2.15** `ClipboardGuard`: snapshot text and image, restore on `Drop`; use it
   in paste injection (`triggers/inject.rs:302-310`) (S).
   *Test:* a fake clipboard plus a failing paste → the clipboard is restored.
-- [ ] **2.16** Use `ClipboardGuard` in selection-AI capture (`lib.rs:243-246`) (XS)
-- [ ] **2.17** `ai_decide`: guard the replace/insert paths; Esc in AI mode calls
+- [x] **2.16** Use `ClipboardGuard` in selection-AI capture (`lib.rs:243-246`) (XS)
+- [x] **2.17** `ai_decide`: guard the replace/insert paths; Esc in AI mode calls
   `ai_decide(dismiss)` (`commands.rs:557-562`,
   `desktop/src/lib/components/popup/Popup.svelte:456-462`) (S)
 - [ ] **2.18** Clipboard history: honour password-manager "concealed" hints

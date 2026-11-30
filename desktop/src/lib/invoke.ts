@@ -159,6 +159,8 @@ export const api = {
    *  `text` overrides the pending result — sent when the user picked one option
    *  out of a multi-option response. For `rerun` it carries the target action id
    *  (result-view quick chips re-run the same selection through another builtin). */
+  /** Drop a captured selection without running an action; restores the prior clipboard. */
+  aiDismissSelection: () => invoke<void>("ai_dismiss_selection"),
   aiDecide: (
     decision: "replace" | "insert" | "copy" | "retry" | "discard" | "rerun",
     text?: string,

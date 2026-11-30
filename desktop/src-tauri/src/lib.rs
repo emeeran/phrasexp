@@ -233,6 +233,10 @@ fn start_selection_ai(app: &tauri::AppHandle) {
             }
         }
         if let Err(e) = injector.copy_selection() {
+            // The clipboard was cleared above; hand the user's contents back.
+            if let Some(prev) = old {
+                let _ = clip.set_text(&prev);
+            }
             let _ = app_h.emit("phrase-error", format!("{e}"));
             return;
         }
@@ -914,6 +918,7 @@ pub fn run() {
             commands::set_settings,
             commands::crypto_status,
             commands::crypto_reset_key,
+            commands::ai_dismiss_selection,
             commands::apply_correction,
             commands::delete_offer_word,
             commands::spellcheck_ignore_word,

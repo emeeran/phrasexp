@@ -458,6 +458,10 @@
       if (mode === "inputs" || mode === "choose") {
         mode = "search";
       } else {
+        // Leaving the AI action list must hand back the user's clipboard: the
+        // selection was copied over it, and the prior contents sit in a backend slot.
+        // Esc used to just hide, stranding both. (The result view discards itself.)
+        if (mode === "ai") void api.aiDismissSelection().catch(() => {});
         void api.releaseKeyboard();
         void win.hide();
       }

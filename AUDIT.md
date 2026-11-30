@@ -61,7 +61,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   (sensitive bodies, clipboard history, AI key) becomes a locked placeholder forever, no
   warning. Refuse-and-surface instead of overwrite. *(Found by both ops and correctness —
   high confidence.)*
-- [ ] `triggers/inject.rs:244-258` — clipboard restore is skipped when `set()` or `paste()`
+- [x] `triggers/inject.rs:244-258` — clipboard restore is skipped when `set()` or `paste()`
   errors after the clobber: the user's clipboard is permanently replaced. Move restore to a
   path that runs on all outcomes once `set` succeeded. Related: only clipboard *text* is
   saved (images destroyed), and a sensitive phrase sits in clipboard-manager history
@@ -128,7 +128,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   behavior unasserted; `sync_now` roundtrip untested.
 - `desktop/src/lib/aiArgs.test.ts:58-69` — duplicate `describe("argPromptFor")` block;
   delete it.
-- `lib.rs:191-264` — selection-AI capture clears the clipboard and restores on only one
+- **FIXED** — `lib.rs:191-264` — selection-AI capture clears the clipboard and restores on only one
   error path.
 
 ## Low
@@ -198,7 +198,7 @@ were **not** in the six-dimension audit and are logged here rather than folded i
   `sync_now` mid-apply, permanently braking sync for that folder with no user-visible error.
 - [ ] **`ydotool_key` ignores the child's exit status** (inject.rs:150-157) — dead
   `ydotoold` yields silent no-ops with `Ok(())`, same class as blocker #3.
-- [ ] **`ai_decide` replace/insert** — clipboard restore skipped when `paste_text` errors
+- [x] **`ai_decide` replace/insert** — clipboard restore skipped when `paste_text` errors
   (commands.rs:537-547); and dismissing the selection-AI popup strands the user's selection +
   prior clipboard in `ai_selection` (lib.rs:255-262).
 - [ ] **Clipboard auto-capture has no sensitive-app exclusion** — passwords copied from
