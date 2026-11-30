@@ -27,7 +27,7 @@ mod schema;
 
 
 fn db_err(e: rusqlite::Error) -> DomainError {
-    DomainError::Validation(format!("database error: {e}"))
+    DomainError::Database(e.to_string())
 }
 
 /// One-row existence probe: true if the query returns a row.

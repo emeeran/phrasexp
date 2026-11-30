@@ -20,6 +20,10 @@ pub enum DomainError {
     ReservedContentType(String),
     #[error("{0}")]
     Validation(String),
+    /// The storage layer failed (SQLite error, locked or full disk, corruption) —
+    /// distinct from bad input so callers and logs can tell the two apart.
+    #[error("database error: {0}")]
+    Database(String),
 }
 
 impl DomainError {
@@ -31,6 +35,7 @@ impl DomainError {
             DomainError::Cycle(_) => "cycle",
             DomainError::ReservedContentType(_) => "reserved_content_type",
             DomainError::Validation(_) => "validation",
+            DomainError::Database(_) => "database",
         }
     }
 }
@@ -52,3 +57,17 @@ impl From<DomainError> for ApiError {
 }
 
 pub type DomainResult<T> = Result<T, DomainError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn storage_failures_have_their_own_code() {
+        let e: ApiError = DomainError::Database("disk I/O error".into()).into();
+        assert_eq!(e.code, "database");
+        assert_eq!(e.message, "database error: disk I/O error");
+        let v: ApiError = DomainError::Validation("bad input".into()).into();
+        assert_eq!(v.code, "validation");
+    }
+}

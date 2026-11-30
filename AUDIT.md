@@ -155,7 +155,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 
 - **Empirically tuned magic numbers** — `CLIPBOARD_PASTE_SETTLE_MS = 200`, enigo/ydotool
   cutoffs, 120ms popup settle, 500/60ms echo windows: documented as tuned; leave.
-- **`db_err` SQL-error flattening** to `Validation` (repo.rs:20-22) — changes the
+- **FIXED** — **`db_err` SQL-error flattening** to `Validation` (repo.rs:20-22) — changes the
   frontend-visible error `code` contract; a `DomainError::Database` variant is the honest
   fix but is a behavior change. Flagged in the Phase 2 plan; deferred.
 - **Silent corrupt-JSON → empty phrase** on decode (repo.rs:1515/1121) — deferred for the
