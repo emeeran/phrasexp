@@ -108,7 +108,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
   vanish while the import reports success.
 - `db/repo.rs:189-244` — `run_migrations` ignores every `ALTER TABLE` error; a real failure
   (locked/disk-full) is indistinguishable from the expected duplicate-column.
-- `db/repo.rs:277` (~60 sites) — `conn.lock().unwrap()` on the DB: one panic while holding
+- **FIXED** — `db/repo.rs:277` (~60 sites) — `conn.lock().unwrap()` on the DB: one panic while holding
   the lock poisons it process-wide. Everywhere else tolerates poisoning
   (`into_inner()`); the DB should too.
 - `lib.rs:792` — tray Quit is a bare `app.exit(0)`; no drain for in-flight injections or

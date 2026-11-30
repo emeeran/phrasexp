@@ -189,6 +189,14 @@ impl Db {
         self.crypto.get().is_some_and(|c| c.is_key_corrupt())
     }
 
+    /// Lock the connection, tolerating poison. A panic while the lock was held (e.g. in
+    /// a listener thread mid-query) used to poison it process-wide, so every later DB
+    /// call panicked too. SQLite keeps its own transactional consistency; the guard's
+    /// poison flag adds nothing but a permanent outage.
+    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     fn crypto(&self) -> Option<&Crypto> {
         self.crypto.get().map(|arc| arc.as_ref())
     }
@@ -205,7 +213,7 @@ impl Db {
     }
 
     fn run_migrations(&self) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute_batch(MIGRATION_SQL).map_err(db_err)?;
         // Schema evolution: add AI settings columns if missing (ignore "duplicate column").
         for stmt in [
@@ -324,7 +332,7 @@ impl Db {
     // Folders
     // ----------------------------------------------------------------------- //
     pub fn create_folder(&self, folder: &Folder) -> DomainResult<Folder> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         if let Some(parent) = &folder.parent_id {
             if !row_exists(&conn, "SELECT 1 FROM folders WHERE id = ?1", parent)? {
                 return Err(DomainError::NotFound(format!(
@@ -344,7 +352,7 @@ impl Db {
     /// True when any live phrase carries a non-empty `app_scope` — the poller's
     /// wake condition, checked without decrypting/parsing the whole library.
     pub fn has_scoped_phrase(&self) -> DomainResult<bool> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let exists: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM phrases \
@@ -357,7 +365,7 @@ impl Db {
     }
 
     pub fn list_folders(&self) -> DomainResult<Vec<Folder>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let mut stmt = conn
             .prepare("SELECT id, name, parent_id, created_at, enabled FROM folders")
             .map_err(db_err)?;
@@ -372,7 +380,7 @@ impl Db {
     /// Enable/disable a folder. Disabled folders' phrases are retained but don't trigger.
     /// Returns the new state, or None if the folder doesn't exist.
     pub fn set_folder_enabled(&self, id: &str, enabled: bool) -> DomainResult<Option<bool>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let rows = conn
             .execute(
                 "UPDATE folders SET enabled = ?1 WHERE id = ?2",
@@ -383,7 +391,7 @@ impl Db {
     }
 
     pub fn delete_folder(&self, id: &str) -> DomainResult<bool> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         if !row_exists(&conn, "SELECT 1 FROM folders WHERE id = ?1", id)? {
             return Ok(false);
         }
@@ -431,7 +439,7 @@ impl Db {
     /// `Err(NotFound)` = target missing; `Err(FolderNotEmpty)` = source has child
     /// folders (nesting is flat today, but the check keeps this future-proof).
     pub fn merge_folders(&self, source_id: &str, target_id: &str) -> DomainResult<Option<u32>> {
-        let mut conn = self.conn.lock().unwrap();
+        let mut conn = self.conn();
         if !row_exists(&conn, "SELECT 1 FROM folders WHERE id = ?1", source_id)? {
             return Ok(None);
         }
@@ -496,7 +504,7 @@ impl Db {
     pub fn create_phrase(&self, phrase: &Phrase) -> DomainResult<Phrase> {
         phrase.validate()?;
         {
-            let conn = self.conn.lock().unwrap();
+            let conn = self.conn();
             if !row_exists(
                 &conn,
                 "SELECT 1 FROM folders WHERE id = ?1",
@@ -509,7 +517,7 @@ impl Db {
             }
         }
         let (body_json, triggers_json, tags_json) = self.encode_phrase_row(phrase)?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute(
             "INSERT INTO phrases \
              (id, folder_id, name, abbreviation, content_type, body_json, triggers_json, \
@@ -538,7 +546,7 @@ impl Db {
 
     pub fn get_phrase(&self, id: &str) -> DomainResult<Option<Phrase>> {
         let crypto = self.crypto();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         get_phrase_inner(&conn, id, crypto)
     }
 
@@ -547,7 +555,7 @@ impl Db {
     // ----------------------------------------------------------------------- //
     /// Insert or replace a folder row from a sync source.
     pub fn upsert_synced_folder(&self, folder: &Folder) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute(
             "INSERT INTO folders (id, name, parent_id, created_at, enabled) \
              VALUES (?1, ?2, ?3, ?4, ?5) \
@@ -575,7 +583,7 @@ impl Db {
         phrase.validate()?;
         let (body_json, triggers_json, tags_json) = self.encode_phrase_row(phrase)?;
         {
-            let conn = self.conn.lock().unwrap();
+            let conn = self.conn();
             conn.execute(
                 "INSERT INTO phrases \
                  (id, folder_id, name, abbreviation, content_type, body_json, triggers_json, \
@@ -631,7 +639,7 @@ impl Db {
         include_deleted: bool,
     ) -> DomainResult<Vec<Phrase>> {
         let crypto = self.crypto();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         // deleted_at / folder_id are plaintext columns: filter them in SQL so
         // filtered-out rows never pay the decrypt+parse cost of body_json.
         // prepare_cached: list runs on every library mutation ×3 (index, hotkeys,
@@ -674,7 +682,7 @@ impl Db {
             return Ok(Vec::new());
         }
         let crypto = self.crypto();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let placeholders = ids.iter().enumerate().map(|(i, _)| format!("?{}", i + 1)).collect::<Vec<_>>().join(", ");
         let sql = format!(
             "SELECT id, folder_id, name, abbreviation, content_type, body_json, \
@@ -698,7 +706,7 @@ impl Db {
     pub fn update_phrase(&self, phrase: &Phrase) -> DomainResult<Phrase> {
         phrase.validate()?;
         {
-            let conn = self.conn.lock().unwrap();
+            let conn = self.conn();
             if !row_exists(&conn, "SELECT 1 FROM phrases WHERE id = ?1", &phrase.id)? {
                 return Err(DomainError::NotFound(format!(
                     "phrase {} not found",
@@ -726,7 +734,7 @@ impl Db {
         self.snapshot_current(&phrase.id)?;
         let (body_json, triggers_json, tags_json) = self.encode_phrase_row(phrase)?;
         let now = now_iso();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute(
             "UPDATE phrases SET name=?1, abbreviation=?2, content_type=?3, body_json=?4, \
              triggers_json=?5, sensitive=?6, app_scope=?7, case_mode=?8, updated_at=?9, tags=?10, \
@@ -754,7 +762,7 @@ impl Db {
 
     pub fn soft_delete_phrase(&self, id: &str) -> DomainResult<Option<Phrase>> {
         let crypto = self.crypto();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let existing = get_phrase_inner(&conn, id, crypto)?;
         match existing {
             None => Ok(None),
@@ -809,7 +817,7 @@ impl Db {
     /// `capacity == 0` means unlimited (no eviction).
     pub fn add_clipboard(&self, entry: &ClipboardEntry, capacity: usize) -> DomainResult<()> {
         let text = maybe_encrypt(self.crypto(), &entry.text);
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute(
             "INSERT INTO clipboard_entries (id, text, captured_at) VALUES (?1, ?2, ?3)",
             params![entry.id, text, entry.captured_at],
@@ -830,7 +838,7 @@ impl Db {
     }
 
     pub fn list_clipboard(&self, limit: i64) -> DomainResult<Vec<ClipboardEntry>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let mut stmt = conn
             .prepare(
                 "SELECT id, text, captured_at FROM clipboard_entries \
@@ -858,7 +866,7 @@ impl Db {
     }
 
     pub fn clear_clipboard(&self) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute("DELETE FROM clipboard_entries", [])
             .map_err(db_err)?;
         Ok(())
@@ -866,7 +874,7 @@ impl Db {
 
     /// Reset: delete all user data (phrases, folders, clipboard, versions). Keeps settings.
     pub fn reset_database(&self) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute_batch(
             "DELETE FROM phrase_versions; \
              DELETE FROM clipboard_entries; \
@@ -888,7 +896,7 @@ impl Db {
         if !crypto.is_available() {
             return Ok(());
         }
-        let mut conn = self.conn.lock().unwrap();
+        let mut conn = self.conn();
         let tx = conn.transaction().map_err(db_err)?;
 
         // Sensitive phrase bodies + their version snapshots + clipboard history. Each batch:
@@ -948,7 +956,7 @@ impl Db {
         let Some(crypto) = self.crypto() else {
             return Ok(());
         };
-        let mut conn = self.conn.lock().unwrap();
+        let mut conn = self.conn();
         let tx = conn.transaction().map_err(db_err)?;
 
         for (table, col) in [
@@ -1026,7 +1034,7 @@ impl Db {
     /// Usage stats (1.4): bump the expansion counter and stamp last-used. Fire-and-forget
     /// safe — a single fast statement, called from the listener thread after injection.
     pub fn record_usage(&self, phrase_id: &str) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute(
             "UPDATE phrases SET expanded_count = expanded_count + 1, last_used_at = ?1 \
              WHERE id = ?2 AND deleted_at IS NULL",
@@ -1163,7 +1171,7 @@ impl Db {
     /// Next value of a named persistent counter (created at 1 on first use). Powers the
     /// counter macro — invoice / ticket numbering that survives restarts.
     pub fn next_counter(&self, name: &str) -> DomainResult<i64> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.query_row(
             "INSERT INTO counters(name, value) VALUES (?1, 1) \
              ON CONFLICT(name) DO UPDATE SET value = value + 1 RETURNING value",
@@ -1191,7 +1199,7 @@ impl Db {
     // ----------------------------------------------------------------------- //
     /// Snapshot the current body+triggers of a phrase into phrase_versions.
     fn snapshot_current(&self, phrase_id: &str) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let row: Option<(String, String)> = conn
             .query_row(
                 "SELECT body_json, triggers_json FROM phrases WHERE id = ?1",
@@ -1249,7 +1257,7 @@ impl Db {
     }
 
     pub fn list_versions(&self, phrase_id: &str) -> DomainResult<Vec<PhraseVersion>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let mut stmt = conn
             .prepare(
                 "SELECT id, phrase_id, body_json, triggers_json, saved_at FROM phrase_versions \
@@ -1288,7 +1296,7 @@ impl Db {
             .get_phrase(phrase_id)?
             .ok_or_else(|| DomainError::NotFound(format!("phrase {phrase_id} not found")))?;
         let (body, triggers) = {
-            let conn = self.conn.lock().unwrap();
+            let conn = self.conn();
             let row: Option<(String, String)> = conn
                 .query_row(
                     "SELECT body_json, triggers_json FROM phrase_versions \
@@ -1334,7 +1342,7 @@ impl Db {
 
     fn load_settings_uncached(&self) -> DomainResult<Settings> {
         let crypto = self.crypto();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let mut stmt = conn
             .prepare_cached(
                 "SELECT popup_hotkey, autotext_enabled, clipboard_enabled, autostart, \
@@ -1432,7 +1440,7 @@ impl Db {
         } else {
             maybe_encrypt(self.crypto(), &s.ai_api_key)
         };
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute(
             "INSERT INTO settings (id, popup_hotkey, autotext_enabled, clipboard_enabled, \
              autostart, ai_enabled, ai_base_url, ai_api_key, ai_model, ai_instructions, \
@@ -1518,7 +1526,7 @@ impl Db {
     }
 
     pub fn list_ai_actions(&self) -> DomainResult<Vec<AiAction>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let mut stmt = conn
             .prepare("SELECT id, name, prompt_template, sort_order, builtin FROM ai_actions ORDER BY sort_order, name")
             .map_err(db_err)?;
@@ -1531,7 +1539,7 @@ impl Db {
     }
 
     pub fn get_ai_action(&self, id: &str) -> DomainResult<Option<AiAction>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.query_row(
             "SELECT id, name, prompt_template, sort_order, builtin FROM ai_actions WHERE id = ?1",
             params![id],
@@ -1552,7 +1560,7 @@ impl Db {
                 "ai action name is required".into(),
             ));
         }
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let stored_builtin: Option<bool> = conn
             .query_row(
                 "SELECT builtin FROM ai_actions WHERE id = ?1",
@@ -1586,7 +1594,7 @@ impl Db {
     /// Delete a custom action. Builtin actions can only be edited, never removed —
     /// the seeded set is part of the product's baseline behavior.
     pub fn delete_ai_action(&self, id: &str) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let n = conn
             .execute(
                 "DELETE FROM ai_actions WHERE id = ?1 AND builtin = 0",
@@ -1608,7 +1616,7 @@ impl Db {
         if w.is_empty() {
             return Ok(());
         }
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let current: Option<String> = conn
             .query_row(
                 "SELECT spellcheck_ignore FROM settings WHERE id = 1",
@@ -1640,7 +1648,7 @@ impl Db {
     /// Record a learned spellcheck correction (typo → correction). Upsert: a re-learned
     /// typo overwrites the previous correction. Learned on accept, removed on undo.
     pub fn add_spellcheck_learned(&self, typo: &str, correction: &str) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute(
             "INSERT INTO spellcheck_learned (typo, correction) VALUES (?1, ?2) \
              ON CONFLICT(typo) DO UPDATE SET correction = excluded.correction",
@@ -1652,7 +1660,7 @@ impl Db {
 
     /// Remove a learned correction (the user undid it — the pair was wrong).
     pub fn remove_spellcheck_learned(&self, typo: &str) -> DomainResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         conn.execute(
             "DELETE FROM spellcheck_learned WHERE typo = ?1",
             params![typo.trim().to_lowercase()],
@@ -1665,7 +1673,7 @@ impl Db {
     pub fn list_spellcheck_learned(
         &self,
     ) -> DomainResult<std::collections::HashMap<String, String>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn();
         let mut stmt = conn
             .prepare("SELECT typo, correction FROM spellcheck_learned")
             .map_err(db_err)?;
@@ -1926,6 +1934,20 @@ mod tests {
             key: None,
         };
         assert!(db.resolve(&trig).unwrap().is_none());
+    }
+
+    #[test]
+    fn db_survives_a_panic_while_the_lock_is_held() {
+        let db = Arc::new(db());
+        let d2 = Arc::clone(&db);
+        let _ = std::thread::spawn(move || {
+            let _g = d2.conn.lock().unwrap();
+            panic!("boom while holding the DB lock");
+        })
+        .join();
+        assert!(db.conn.is_poisoned());
+        new_folder(&db, "still works");
+        assert_eq!(db.list_folders().unwrap().len(), 1);
     }
 
     #[test]

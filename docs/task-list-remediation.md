@@ -86,7 +86,7 @@ Data-loss and freeze bugs only. Nothing structural.
 - [ ] **1.6** `reset_database`: run in a transaction, clear every user table
   including spellcheck/counters, and offer to clear or tombstone the sync file
   (`db/repo.rs:820-831`) (S)
-- [ ] **1.7** One `Db::conn()` helper that tolerates poisoning; replace all 46
+- [x] **1.7** One `Db::conn()` helper that tolerates poisoning; replace all 46
   `conn.lock().unwrap()` (`db/repo.rs`) (S)
 - [ ] **1.9** Encrypt-at-rest toggle: migrate in a transaction, propagate errors,
   and revert the setting on failure (`commands.rs:2087-2093`) (S)
