@@ -224,6 +224,11 @@ fn snapshot_timestamp() -> String {
 /// otherwise interleave read-modify-write of the snapshot file).
 static SYNC_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// True while a sync run holds the lock (used to delay Quit until the write lands).
+pub fn is_running() -> bool {
+    matches!(SYNC_LOCK.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+}
+
 /// Content hash of the last snapshot we wrote (folders+phrases only; see the
 /// skip-write check in `sync_now`). None until this process pushes once — a fresh
 /// process always writes once so the file can't be stale vs an external edit.

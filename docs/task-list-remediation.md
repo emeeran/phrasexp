@@ -132,7 +132,7 @@ Data-loss and freeze bugs only. Nothing structural.
   *Test:* a panicking closure is restarted and its health shows the restart count.
 - [x] **2.8** evdev: dedupe devices by `phys`/`uniq` and prune `opened` when a
   reader exits (`triggers/evdev_listen.rs:57-68,140-152`) (S)
-- [ ] **2.9** Tray Quit: set a shutdown flag, drain the worker and sync for up to
+- [x] **2.9** Tray Quit: set a shutdown flag, drain the worker and sync for up to
   2 s, then exit (`lib.rs:805`) (S)
 - [x] **2.11** Stale-correction undo: clear `last_correction` on the next
   word/keystroke, and add a 5 s recency bound (`triggers/autotext/listen.rs:595-631`) (XS).

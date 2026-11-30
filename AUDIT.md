@@ -111,7 +111,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 - **FIXED** — `db/repo.rs:277` (~60 sites) — `conn.lock().unwrap()` on the DB: one panic while holding
   the lock poisons it process-wide. Everywhere else tolerates poisoning
   (`into_inner()`); the DB should too.
-- `lib.rs:792` — tray Quit is a bare `app.exit(0)`; no drain for in-flight injections or
+- **FIXED** — `lib.rs:792` — tray Quit is a bare `app.exit(0)`; no drain for in-flight injections or
   sync (mid-delivery quit = erased abbreviation, no expansion).
 - **FIXED** — `db/repo.rs:737-747` — `reset_database` doesn't tombstone or clear the sync snapshot
   (next sync resurrects everything), isn't crash-atomic, and leaves spellcheck/counters.

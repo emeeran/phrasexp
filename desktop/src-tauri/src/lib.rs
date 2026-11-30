@@ -295,6 +295,21 @@ fn dispatch_app_token(app: &tauri::AppHandle, token: &str) {
     }
 }
 
+/// Quit after in-flight work drains (at most 2 s): an expansion mid-delivery used to be
+/// cut off (abbreviation erased, nothing typed) and a sync mid-write abandoned.
+fn graceful_quit(app: &tauri::AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while (triggers::autotext::expansions_in_flight() > 0 || sync::is_running())
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        app.exit(0);
+    });
+}
+
 fn show_popup(app: &tauri::AppHandle) {
     let Some(win) = app.get_webview_window("popup") else {
         return;
@@ -827,7 +842,7 @@ pub fn run() {
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => show_main(app),
-                    "quit" => app.exit(0),
+                    "quit" => graceful_quit(app),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {

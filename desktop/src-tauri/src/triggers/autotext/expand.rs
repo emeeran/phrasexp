@@ -155,6 +155,15 @@ impl Drop for SuppressionGuard {
     }
 }
 
+/// Expansion jobs queued or running — lets Quit wait for an in-flight delivery
+/// instead of exiting halfway through typing it.
+static EXPANSIONS_IN_FLIGHT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Number of expansion jobs queued or running.
+pub fn expansions_in_flight() -> usize {
+    EXPANSIONS_IN_FLIGHT.load(Ordering::SeqCst)
+}
+
 /// Bounded so a stuck job (or a key-repeat storm) can't queue unbounded work.
 const EXPANSION_QUEUE: usize = 16;
 
@@ -173,6 +182,14 @@ pub(super) fn enqueue_expansion(job: ExpansionJob) {
             .spawn(move || {
                 for job in rx {
                     let flag = Arc::clone(&job.flag);
+                    // Decrement however the job ends (normal, error, panic).
+                    struct InFlight;
+                    impl Drop for InFlight {
+                        fn drop(&mut self) {
+                            EXPANSIONS_IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+                        }
+                    }
+                    let _in_flight = InFlight;
                     // A panicking job must not kill the worker (every later expansion
                     // would then be dropped silently). The guard inside the job has
                     // already released the flag; this is belt and braces.
@@ -187,7 +204,9 @@ pub(super) fn enqueue_expansion(job: ExpansionJob) {
             .expect("spawn expansion worker");
         tx
     });
+    EXPANSIONS_IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
     if let Err(e) = tx.try_send(job) {
+        EXPANSIONS_IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
         let job = match e {
             std::sync::mpsc::TrySendError::Full(j) | std::sync::mpsc::TrySendError::Disconnected(j) => j,
         };
