@@ -147,17 +147,29 @@
   // Snapshot passphrase (3.1): seals library.json with AES-256-GCM under a
   // PBKDF2 key. Same passphrase required on every device sharing the folder.
   let syncPassphrase = $state("");
-  async function saveSyncPassphrase() {
+  // Setting a passphrase re-seals the existing snapshot under it (the backend reads the
+  // file with the new or the current passphrase, then rewrites it). Removing it is a
+  // separate, confirmed action — an empty "Seal" used to silently drop encryption.
+  async function setSyncPassphrase(value: string) {
     try {
-      await api.syncSetPassphrase(syncPassphrase);
+      await api.syncSetPassphrase(value);
       toast(
-        syncPassphrase
-          ? "Snapshot encryption enabled — use the SAME passphrase on every device"
-          : "Snapshot encryption off — the next sync writes plaintext",
-        syncPassphrase ? "ok" : "warn",
+        value
+          ? "Snapshot sealed — use the SAME passphrase on every device"
+          : "Snapshot encryption removed — the snapshot is now plaintext",
+        value ? "ok" : "warn",
       );
+      syncPassphrase = "";
     } catch (e) {
       toast(errMsg(e), "err");
+    }
+  }
+  function saveSyncPassphrase() {
+    if (syncPassphrase) void setSyncPassphrase(syncPassphrase);
+  }
+  function removeSyncPassphrase() {
+    if (confirm("Remove snapshot encryption? The sync file will be rewritten as plaintext.")) {
+      void setSyncPassphrase("");
     }
   }
 
@@ -232,10 +244,11 @@
         class="sync-dir"
         type="password"
         bind:value={syncPassphrase}
-        placeholder="Passphrase — empty = plaintext snapshot"
+        placeholder="New passphrase"
         aria-label="Sync snapshot passphrase"
       />
-      <button onclick={saveSyncPassphrase}>Seal</button>
+      <button onclick={saveSyncPassphrase} disabled={!syncPassphrase}>Seal</button>
+      <button onclick={removeSyncPassphrase}>Remove encryption</button>
     </div>
     <p class="faint">
       With a passphrase, the snapshot is encrypted (AES-256-GCM) — use the SAME

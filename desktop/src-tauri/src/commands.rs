@@ -823,9 +823,13 @@ pub fn sync_set_dir(state: State<'_, AppState>, dir: String) -> Result<(), ApiEr
 /// decryption error at merge time, never a silent library overwrite.
 #[tauri::command]
 pub fn sync_set_passphrase(state: State<'_, AppState>, passphrase: String) -> Result<(), ApiError> {
-    let mut s = state.db.load_settings()?;
-    s.sync_passphrase = passphrase;
-    state.db.save_settings(&s)?;
+    // Re-seals the existing snapshot under the new passphrase (and rolls the setting
+    // back if that fails), so changing it can't strand the folder.
+    if let Some(report) = crate::sync::change_passphrase(&state.db, &passphrase)? {
+        if report.imported + report.updated + report.deleted > 0 {
+            after_library_change(&state, None, false);
+        }
+    }
     Ok(())
 }
 

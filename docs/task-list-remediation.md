@@ -37,9 +37,9 @@ Data-loss and freeze bugs only. Nothing structural.
   "reset encrypted data" action (`db/crypto.rs:85-88`) (S).
   *Test:* replace the existing regenerate-on-corrupt test with corrupt → locked and
   the store left unchanged.
-- [ ] **1.11** Set `LAST_PUSHED_HASH` only after `rename` succeeds (`sync.rs:376-384`) (XS).
+- [x] **1.11** Set `LAST_PUSHED_HASH` only after `rename` succeeds (`sync.rs:376-384`) (XS).
   *Test:* a failed write, then a second sync → the write is attempted again.
-- [ ] **1.12** Passphrase change re-keys the file:
+- [x] **1.12** Passphrase change re-keys the file:
   `sync_change_passphrase(old, new)` decrypts with old, merges, re-seals with new,
   and only then saves the setting. UI: disable "Seal" on empty input, and add an
   explicit "Remove encryption" (`commands.rs:816-821`, `sync.rs:269-276`,

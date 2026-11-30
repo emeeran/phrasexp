@@ -240,6 +240,40 @@ fn decrypt_snapshot(content: &str, passphrase: &str) -> DomainResult<String> {
 /// untouched (snapshot writes are temp-file + rename).
 pub fn sync_now(db: &Db) -> DomainResult<SyncReport> {
     let _guard = SYNC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    sync_locked(db, &[])
+}
+
+/// Change the snapshot passphrase *and* re-seal the existing file under it. Saving only
+/// the setting used to break sync permanently: the next run tried to open the file
+/// sealed with the old passphrase using the new one. The file is read with whichever
+/// of {new, old} opens it (new covers joining a folder another device already sealed),
+/// then written back under `new`. On any failure the old setting is restored.
+/// `new == ""` removes encryption (the next write is plaintext).
+pub fn change_passphrase(db: &Db, new: &str) -> DomainResult<Option<SyncReport>> {
+    let _guard = SYNC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut settings = db.load_settings()?;
+    let old = std::mem::replace(&mut settings.sync_passphrase, new.to_string());
+    if old == new {
+        return Ok(None);
+    }
+    db.save_settings(&settings)?;
+    // No folder configured → nothing to re-seal yet.
+    if settings.sync_dir.trim().is_empty() {
+        return Ok(None);
+    }
+    match sync_locked(db, &[new, &old]) {
+        Ok(r) => Ok(Some(r)),
+        Err(e) => {
+            settings.sync_passphrase = old;
+            db.save_settings(&settings)?;
+            Err(e)
+        }
+    }
+}
+
+/// One sync run; caller holds `SYNC_LOCK`. `read_with` lists passphrases to try when
+/// opening an encrypted snapshot (empty → the configured one).
+fn sync_locked(db: &Db, read_with: &[&str]) -> DomainResult<SyncReport> {
     let settings = db.load_settings()?;
     let dir = PathBuf::from(settings.sync_dir.trim());
     if dir.as_os_str().is_empty() {
@@ -261,13 +295,33 @@ pub fn sync_now(db: &Db) -> DomainResult<SyncReport> {
             // Encrypted form → must decrypt first (and refuse without a passphrase —
             // treating it as empty would overwrite the folder with a local-only push).
             let json = if s.starts_with(SYNC_ENC_PREFIX) {
-                if passphrase.is_empty() {
+                let candidates: Vec<&str> = if read_with.is_empty() {
+                    vec![passphrase.as_str()]
+                } else {
+                    read_with.to_vec()
+                };
+                let candidates: Vec<&str> = candidates.into_iter().filter(|p| !p.is_empty()).collect();
+                if candidates.is_empty() {
                     return Err(DomainError::Validation(
                         "sync snapshot is encrypted — set the same sync passphrase in Settings → Data"
                             .into(),
                     ));
                 }
-                decrypt_snapshot(&s, &passphrase)?
+                let mut opened = None;
+                let mut last_err = None;
+                for pw in candidates {
+                    match decrypt_snapshot(&s, pw) {
+                        Ok(j) => {
+                            opened = Some(j);
+                            break;
+                        }
+                        Err(e) => last_err = Some(e),
+                    }
+                }
+                match opened {
+                    Some(j) => j,
+                    None => return Err(last_err.expect("at least one candidate tried")),
+                }
             } else {
                 s
             };
@@ -369,7 +423,7 @@ pub fn sync_now(db: &Db) -> DomainResult<SyncReport> {
         let mut h = std::hash::DefaultHasher::new();
         // Sealing mode is part of the identity — toggling the passphrase must
         // rewrite the file (plaintext ↔ sealed), not skip on a matching content hash.
-        passphrase.is_empty().hash(&mut h);
+        passphrase.hash(&mut h);
         content_json.hash(&mut h);
         h.finish()
     };
@@ -377,11 +431,13 @@ pub fn sync_now(db: &Db) -> DomainResult<SyncReport> {
     {
         return Ok(report);
     }
-    *LAST_PUSHED_HASH.lock().unwrap_or_else(|e| e.into_inner()) = Some(content_hash);
     let tmp = dir.join(format!("{SYNC_FILE}.tmp"));
     std::fs::write(&tmp, json).map_err(|e| DomainError::Validation(format!("sync write: {e}")))?;
     std::fs::rename(&tmp, &path)
         .map_err(|e| DomainError::Validation(format!("sync rename: {e}")))?;
+    // Record only once the file is really on disk: recording before the write made one
+    // failed write turn every later unchanged sync into a silent no-op.
+    *LAST_PUSHED_HASH.lock().unwrap_or_else(|e| e.into_inner()) = Some(content_hash);
     Ok(report)
 }
 
@@ -474,6 +530,99 @@ mod tests {
         }];
         assert!(folder_known(&folders, "f1"));
         assert!(!folder_known(&folders, "f2"));
+    }
+
+    fn temp_sync_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "phrasexp-sync-{tag}-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// In-memory DB with folder `f1`, one phrase `id`, and `dir` as its sync folder.
+    fn seeded_db(dir: &std::path::Path, id: &str) -> Db {
+        use crate::domain::models::Segment;
+        let db = Db::open_in_memory().unwrap();
+        db.create_folder(&Folder {
+            id: "f1".into(),
+            name: "F".into(),
+            parent_id: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+            enabled: true,
+        })
+        .unwrap();
+        let mut p = phrase(id, "2026-01-01T00:00:00Z", false);
+        p.body = vec![Segment::Text { text: format!("body-{id}") }];
+        db.create_phrase(&p).unwrap();
+        let mut settings = db.load_settings().unwrap();
+        settings.sync_dir = dir.to_string_lossy().into_owned();
+        db.save_settings(&settings).unwrap();
+        db
+    }
+
+    #[test]
+    fn failed_write_is_retried_on_the_next_unchanged_sync() {
+        let dir = temp_sync_dir("retry");
+        let db = seeded_db(&dir, "retry-a");
+        sync_now(&db).unwrap();
+        // Local change, then make the temp-file write fail once.
+        let mut p = phrase("retry-b", "2026-01-01T00:00:00Z", false);
+        p.body = vec![crate::domain::models::Segment::Text { text: "b".into() }];
+        db.create_phrase(&p).unwrap();
+        let tmp = dir.join(format!("{SYNC_FILE}.tmp"));
+        std::fs::create_dir_all(&tmp).unwrap();
+        assert!(sync_now(&db).is_err());
+        std::fs::remove_dir_all(&tmp).unwrap();
+        // Same content as the failed run → must still be written this time.
+        sync_now(&db).unwrap();
+        let on_disk = std::fs::read_to_string(dir.join(SYNC_FILE)).unwrap();
+        assert!(on_disk.contains("retry-b"), "failed push was never retried");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn changing_the_passphrase_reseals_the_file() {
+        let dir = temp_sync_dir("rekey");
+        let db = seeded_db(&dir, "rekey-a");
+        change_passphrase(&db, "old-pass").unwrap();
+        let sealed = std::fs::read_to_string(dir.join(SYNC_FILE)).unwrap();
+        assert!(decrypt_snapshot(&sealed, "old-pass").is_ok());
+
+        change_passphrase(&db, "new-pass").unwrap();
+        let resealed = std::fs::read_to_string(dir.join(SYNC_FILE)).unwrap();
+        assert!(decrypt_snapshot(&resealed, "new-pass").is_ok());
+        assert!(decrypt_snapshot(&resealed, "old-pass").is_err());
+        sync_now(&db).expect("sync keeps working after a passphrase change");
+
+        // Removing encryption writes plaintext.
+        change_passphrase(&db, "").unwrap();
+        let plain = std::fs::read_to_string(dir.join(SYNC_FILE)).unwrap();
+        assert!(!plain.starts_with(SYNC_ENC_PREFIX));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn joining_a_sealed_folder_with_its_passphrase_imports() {
+        let dir = temp_sync_dir("join");
+        let a = seeded_db(&dir, "join-a");
+        change_passphrase(&a, "shared").unwrap();
+
+        let b = Db::open_in_memory().unwrap();
+        let mut s = b.load_settings().unwrap();
+        s.sync_dir = dir.to_string_lossy().into_owned();
+        b.save_settings(&s).unwrap();
+        assert!(sync_now(&b).is_err(), "sealed file without passphrase must refuse");
+        let report = change_passphrase(&b, "shared").unwrap().unwrap();
+        assert_eq!(report.imported, 1);
+
+        // A wrong passphrase is refused and the setting rolls back.
+        let c = seeded_db(&dir, "join-c");
+        assert!(change_passphrase(&c, "wrong").is_err());
+        assert_eq!(c.load_settings().unwrap().sync_passphrase, "");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
