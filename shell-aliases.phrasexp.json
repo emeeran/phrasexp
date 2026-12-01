@@ -1,0 +1,1725 @@
+{
+  "folders": [
+    {
+      "id": "folder-shell-config",
+      "name": "Shell Config",
+      "created_at": "2026-12-01T00:00:00Z",
+      "enabled": true
+    },
+    {
+      "id": "folder-shell-system",
+      "name": "System & Editors",
+      "parent_id": "folder-shell-config",
+      "created_at": "2026-12-01T00:00:00Z",
+      "enabled": true
+    },
+    {
+      "id": "folder-shell-git",
+      "name": "Git Workflow",
+      "parent_id": "folder-shell-config",
+      "created_at": "2026-12-01T00:00:00Z",
+      "enabled": true
+    },
+    {
+      "id": "folder-shell-python",
+      "name": "Python & UV",
+      "parent_id": "folder-shell-config",
+      "created_at": "2026-12-01T00:00:00Z",
+      "enabled": true
+    },
+    {
+      "id": "folder-shell-node",
+      "name": "Node.js & JS",
+      "parent_id": "folder-shell-config",
+      "created_at": "2026-12-01T00:00:00Z",
+      "enabled": true
+    },
+    {
+      "id": "folder-shell-project",
+      "name": "Project Specific",
+      "parent_id": "folder-shell-config",
+      "created_at": "2026-12-01T00:00:00Z",
+      "enabled": true
+    }
+  ],
+  "phrases": [
+    {
+      "id": "shell-001",
+      "folder_id": "folder-shell-system",
+      "name": "cd up one level",
+      "abbreviation": "...",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "cd .."
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": "..."
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-002",
+      "folder_id": "folder-shell-system",
+      "name": "cd up two levels",
+      "abbreviation": "....",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "cd ../.."
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": "...."
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-003",
+      "folder_id": "folder-shell-system",
+      "name": "list files (long)",
+      "abbreviation": ".ll",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "ls -la"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".ll"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-004",
+      "folder_id": "folder-shell-system",
+      "name": "clear screen",
+      "abbreviation": ".cls",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "clear"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".cls"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-005",
+      "folder_id": "folder-shell-system",
+      "name": "reload shell config",
+      "abbreviation": ".reload",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "source ~/.bashrc && echo 'Shell config reloaded!'"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".reload"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-006",
+      "folder_id": "folder-shell-system",
+      "name": "list listening ports",
+      "abbreviation": ".ports",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "lsof -i -P -n | grep LISTEN"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".ports"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-007",
+      "folder_id": "folder-shell-system",
+      "name": "public IP",
+      "abbreviation": ".myip",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "curl ifconfig.me"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".myip"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-008",
+      "folder_id": "folder-shell-git",
+      "name": "git status",
+      "abbreviation": ".gs",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git status"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gs"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-009",
+      "folder_id": "folder-shell-git",
+      "name": "git add all",
+      "abbreviation": ".ga",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git add ."
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".ga"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-010",
+      "folder_id": "folder-shell-git",
+      "name": "add all + commit",
+      "abbreviation": ".gac",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git add . && git commit -m"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gac"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-011",
+      "folder_id": "folder-shell-git",
+      "name": "commit",
+      "abbreviation": ".gcx",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git commit -m"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gcx"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-012",
+      "folder_id": "folder-shell-git",
+      "name": "amend last commit",
+      "abbreviation": ".gca",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git commit --amend --no-edit"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gca"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-013",
+      "folder_id": "folder-shell-git",
+      "name": "add all + amend",
+      "abbreviation": ".gcan",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git add . && git commit --amend --no-edit"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gcan"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-014",
+      "folder_id": "folder-shell-git",
+      "name": "push",
+      "abbreviation": ".gp",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git push"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gp"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-015",
+      "folder_id": "folder-shell-git",
+      "name": "pull --rebase",
+      "abbreviation": ".gpl",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git pull --rebase"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gpl"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-016",
+      "folder_id": "folder-shell-git",
+      "name": "sync: commit + push",
+      "abbreviation": ".gsync",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git add . && git commit -m 'sync: automated update' && git push"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gsync"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-017",
+      "folder_id": "folder-shell-git",
+      "name": "new branch",
+      "abbreviation": ".gnb",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git checkout -b"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gnb"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-018",
+      "folder_id": "folder-shell-git",
+      "name": "checkout",
+      "abbreviation": ".gco",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git checkout"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gco"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-019",
+      "folder_id": "folder-shell-git",
+      "name": "switch to main",
+      "abbreviation": ".gmain",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git checkout main"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gmain"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-020",
+      "folder_id": "folder-shell-git",
+      "name": "switch to develop",
+      "abbreviation": ".gdev",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git checkout develop"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gdev"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-021",
+      "folder_id": "folder-shell-git",
+      "name": "delete merged branch",
+      "abbreviation": ".gbr",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git branch -d"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gbr"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-022",
+      "folder_id": "folder-shell-git",
+      "name": "force delete branch",
+      "abbreviation": ".gbD",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git branch -D"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gbD"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-023",
+      "folder_id": "folder-shell-git",
+      "name": "rename branch",
+      "abbreviation": ".grn",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git branch -m"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".grn"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-024",
+      "folder_id": "folder-shell-git",
+      "name": "diff",
+      "abbreviation": ".gd",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git diff"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gd"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-025",
+      "folder_id": "folder-shell-git",
+      "name": "diff staged",
+      "abbreviation": ".gds",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git diff --staged"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gds"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-026",
+      "folder_id": "folder-shell-git",
+      "name": "word diff",
+      "abbreviation": ".gdw",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git diff --word-diff"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gdw"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-027",
+      "folder_id": "folder-shell-git",
+      "name": "pretty log graph",
+      "abbreviation": ".glog",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git log --graph --oneline --decorate --all"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".glog"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-028",
+      "folder_id": "folder-shell-git",
+      "name": "today's commits",
+      "abbreviation": ".gtoday",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git log --since='today' --oneline"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gtoday"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-029",
+      "folder_id": "folder-shell-git",
+      "name": "commit counts per author",
+      "abbreviation": ".gwho",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git shortlog -sn"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gwho"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-030",
+      "folder_id": "folder-shell-git",
+      "name": "undo last commit (soft)",
+      "abbreviation": ".gundo",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git reset --soft HEAD~1"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gundo"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-031",
+      "folder_id": "folder-shell-git",
+      "name": "discard working changes",
+      "abbreviation": ".greset",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git reset --hard HEAD"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".greset"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-032",
+      "folder_id": "folder-shell-git",
+      "name": "stash",
+      "abbreviation": ".gsh",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git stash"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gsh"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-033",
+      "folder_id": "folder-shell-git",
+      "name": "stash pop",
+      "abbreviation": ".gsp",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git stash pop"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gsp"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-034",
+      "folder_id": "folder-shell-git",
+      "name": "stash list",
+      "abbreviation": ".gsl",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git stash list"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gsl"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-035",
+      "folder_id": "folder-shell-git",
+      "name": "prune remote branches",
+      "abbreviation": ".gprune",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git remote prune origin"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gprune"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-036",
+      "folder_id": "folder-shell-git",
+      "name": "add origin remote",
+      "abbreviation": ".gra",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git remote add origin"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".gra"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-037",
+      "folder_id": "folder-shell-git",
+      "name": "untrack env + commit",
+      "abbreviation": ".genv",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "git rm --cached .env .venv -r || true && git add .gitignore && git commit -m \"chore: filter env from git\" && git push"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".genv"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "git"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-038",
+      "folder_id": "folder-shell-python",
+      "name": "python via uv",
+      "abbreviation": ".python",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv run python"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".python"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-039",
+      "folder_id": "folder-shell-python",
+      "name": "uv init",
+      "abbreviation": ".uvp",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv init"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".uvp"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-040",
+      "folder_id": "folder-shell-python",
+      "name": "uv sync",
+      "abbreviation": ".uvs",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv sync"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".uvs"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-041",
+      "folder_id": "folder-shell-python",
+      "name": "uv add",
+      "abbreviation": ".uva",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv add"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".uva"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-042",
+      "folder_id": "folder-shell-python",
+      "name": "uv run",
+      "abbreviation": ".uvr",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv run"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".uvr"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-043",
+      "folder_id": "folder-shell-python",
+      "name": "uvx",
+      "abbreviation": ".uvx",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uvx"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".uvx"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-044",
+      "folder_id": "folder-shell-python",
+      "name": "uv init (alias)",
+      "abbreviation": ".uvi",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv init"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".uvi"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-045",
+      "folder_id": "folder-shell-python",
+      "name": "new venv + activate",
+      "abbreviation": ".uvv",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv venv .venv && source .venv/bin/activate"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".uvv"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-046",
+      "folder_id": "folder-shell-python",
+      "name": "venv (stdlib) + activate",
+      "abbreviation": ".cv",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "python3 -m venv .venv && source .venv/bin/activate"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".cv"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-047",
+      "folder_id": "folder-shell-python",
+      "name": "activate venv",
+      "abbreviation": ".av",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "source .venv/bin/activate"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".av"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-048",
+      "folder_id": "folder-shell-python",
+      "name": "deactivate venv",
+      "abbreviation": ".dv",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "deactivate"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".dv"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-049",
+      "folder_id": "folder-shell-python",
+      "name": "pip install via uv",
+      "abbreviation": ".pin",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv pip install"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".pin"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-050",
+      "folder_id": "folder-shell-python",
+      "name": "install requirements",
+      "abbreviation": ".pinr",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv pip install -r requirements.txt"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".pinr"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-051",
+      "folder_id": "folder-shell-python",
+      "name": "freeze requirements",
+      "abbreviation": ".pfrz",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv pip freeze > requirements.txt"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".pfrz"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-052",
+      "folder_id": "folder-shell-python",
+      "name": "freeze (skip editable)",
+      "abbreviation": ".preq",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "uv pip freeze | grep -v ^-e > requirements.txt"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".preq"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-053",
+      "folder_id": "folder-shell-python",
+      "name": "streamlit app.py",
+      "abbreviation": ".stra",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "streamlit run app.py"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".stra"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-054",
+      "folder_id": "folder-shell-python",
+      "name": "streamlit main.py",
+      "abbreviation": ".strm",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "streamlit run main.py"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".strm"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-055",
+      "folder_id": "folder-shell-python",
+      "name": "clear streamlit cache",
+      "abbreviation": ".stcc",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "streamlit cache clear"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".stcc"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "python"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-056",
+      "folder_id": "folder-shell-node",
+      "name": "npm install",
+      "abbreviation": ".ni",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "npm install"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".ni"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "node"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-057",
+      "folder_id": "folder-shell-node",
+      "name": "npm start",
+      "abbreviation": ".ns",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "npm start"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".ns"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "node"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-058",
+      "folder_id": "folder-shell-node",
+      "name": "npm run",
+      "abbreviation": ".nr",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "npm run"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".nr"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "node"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-059",
+      "folder_id": "folder-shell-node",
+      "name": "npm run dev",
+      "abbreviation": ".nd",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "npm run dev"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".nd"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "node"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-060",
+      "folder_id": "folder-shell-node",
+      "name": "npx",
+      "abbreviation": ".nx",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "npx"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".nx"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "node"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-061",
+      "folder_id": "folder-shell-project",
+      "name": "kill port 8000",
+      "abbreviation": ".k8",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "fuser -k 8000/tcp"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".k8"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "project"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-062",
+      "folder_id": "folder-shell-project",
+      "name": "kill port 3000",
+      "abbreviation": ".k3",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "fuser -k 3000/tcp"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".k3"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "project"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-063",
+      "folder_id": "folder-shell-project",
+      "name": "kill port 5173",
+      "abbreviation": ".k5",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "fuser -k 5173/tcp"
+        }
+      ],
+      "triggers": [
+        {
+          "type": "autotext",
+          "abbreviation": ".k5"
+        }
+      ],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "project"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-064",
+      "folder_id": "folder-shell-system",
+      "name": "EDITOR=vim",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "export EDITOR=\"vim\""
+        }
+      ],
+      "triggers": [],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "shell-065",
+      "folder_id": "folder-shell-system",
+      "name": "VISUAL=subl",
+      "content_type": "plain",
+      "body": [
+        {
+          "type": "text",
+          "text": "export VISUAL=\"subl\""
+        }
+      ],
+      "triggers": [],
+      "sensitive": false,
+      "tags": [
+        "shell",
+        "system"
+      ],
+      "created_at": "2026-12-01T00:00:00Z",
+      "updated_at": "2026-12-01T00:00:00Z"
+    }
+  ]
+}

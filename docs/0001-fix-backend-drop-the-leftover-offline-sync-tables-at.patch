@@ -1,0 +1,59 @@
+From 3c9fc527cd2b6b5402144e4de209781b8de6bb56 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 1 Dec 2026 12:44:40 +0000
+Subject: [PATCH] fix(backend): drop the leftover offline-sync tables at boot
+
+The offline sync queue (models/sync.py) was removed in 408c963, but upgraded
+databases still carry its empty sync_queue and sync_status tables, so the data
+integrity check reports them as unexpected. Add both to the boot-time
+removed-feature teardown; the regression test covers them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FykM7QsUwrvTa4mQoNjhWk
+---
+ backend/app/core/database.py             | 5 +++++
+ backend/tests/unit/test_boot_teardown.py | 5 +++--
+ 2 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/backend/app/core/database.py b/backend/app/core/database.py
+index e53531d..bcaa333 100644
+--- a/backend/app/core/database.py
++++ b/backend/app/core/database.py
+@@ -866,6 +866,11 @@ async def _drop_removed_feature_tables(conn: Any) -> None:
+         "ocr_results",
+         "plugin_hooks",
+         "plugins",
++        # Offline sync queue (models/sync.py), removed in 408c963 — upgraded
++        # databases still carry the empty tables, which the integrity check
++        # then reports as "unexpected".
++        "sync_queue",
++        "sync_status",
+     ):
+         # f-string is safe by construction: `table` comes from the hardcoded
+         # teardown list above, never from user input. Don't copy this pattern
+diff --git a/backend/tests/unit/test_boot_teardown.py b/backend/tests/unit/test_boot_teardown.py
+index ba5c7fe..b240c9d 100644
+--- a/backend/tests/unit/test_boot_teardown.py
++++ b/backend/tests/unit/test_boot_teardown.py
+@@ -39,7 +39,7 @@ async def test_boot_teardown_still_drops_legacy_tables(db_engine: object) -> Non
+     from app.core.database import _drop_removed_feature_tables
+ 
+     async with db_engine.begin() as conn:  # type: ignore[attr-defined]
+-        for legacy in ("task_lists", "contacts", "email_accounts"):
++        for legacy in ("task_lists", "contacts", "email_accounts", "sync_queue", "sync_status"):
+             await conn.execute(
+                 text(f"CREATE TABLE {legacy} (id INTEGER PRIMARY KEY, name TEXT)")
+             )
+@@ -52,7 +52,8 @@ async def test_boot_teardown_still_drops_legacy_tables(db_engine: object) -> Non
+             await conn.execute(
+                 text(
+                     "SELECT name FROM sqlite_master WHERE type='table' "
+-                    "AND name IN ('task_lists', 'contacts', 'email_accounts')"
++                    "AND name IN ('task_lists', 'contacts', 'email_accounts', "
++                    "'sync_queue', 'sync_status')"
+                 )
+             )
+         ).fetchall()
+-- 
+2.43.0
+

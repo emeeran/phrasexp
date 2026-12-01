@@ -4,6 +4,7 @@ build/
 dist/
 local/
 releases/
+trash2review
 
 # Virtual environments
 .venv

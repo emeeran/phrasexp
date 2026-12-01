@@ -107,6 +107,11 @@ fn parse_content_type(s: &str) -> ContentType {
 /// Body shown for an encrypted row whose key isn't available (keychain absent/wrong machine).
 const LOCKED_PLACEHOLDER: &str = "[encrypted — keychain unavailable]";
 
+/// Hidden folder that holds the tombstones of snippets whose folder was deleted.
+/// Keeping them under a real folder satisfies the `phrases.folder_id` foreign key
+/// and lets the tombstones keep propagating through sync. Hidden from the UI.
+pub const TOMBSTONE_FOLDER_ID: &str = "__phrasexp_deleted__";
+
 /// Encrypt `plain` when crypto is available, else pass it through unchanged.
 fn maybe_encrypt(crypto: Option<&Crypto>, plain: &str) -> String {
     crypto
@@ -378,23 +383,44 @@ impl Db {
     }
 
     pub fn delete_folder(&self, id: &str) -> DomainResult<bool> {
-        let conn = self.conn.lock().unwrap();
+        let mut conn = self.conn.lock().unwrap();
         if !row_exists(&conn, "SELECT 1 FROM folders WHERE id = ?1", id)? {
             return Ok(false);
         }
-        // Refuse if active (non-deleted) phrases reference it.
-        let has_active = row_exists(
+        let has_children = row_exists(
             &conn,
-            "SELECT 1 FROM phrases WHERE folder_id = ?1 AND deleted_at IS NULL LIMIT 1",
+            "SELECT 1 FROM folders WHERE parent_id = ?1 LIMIT 1",
             id,
         )?;
-        if has_active {
+        if has_children {
             return Err(DomainError::FolderNotEmpty(format!(
-                "folder {id} still contains active phrases"
+                "folder {id} still contains child folders"
             )));
         }
-        conn.execute("DELETE FROM folders WHERE id = ?1", params![id])
+        let now = now_iso();
+        let tx = conn.transaction().map_err(db_err)?;
+        // Rehome every phrase (live and already-deleted) into the hidden tombstone
+        // folder so the foreign key stays valid after the folder row disappears.
+        tx.execute(
+            "INSERT OR IGNORE INTO folders (id, name, parent_id, created_at, enabled) \
+             VALUES (?1, 'Deleted', NULL, ?2, 1)",
+            params![TOMBSTONE_FOLDER_ID, now],
+        )
+        .map_err(db_err)?;
+        // Soft-delete live phrases and bump updated_at (LWW) so the tombstones
+        // propagate via sync; already-deleted rows move as-is.
+        tx.execute(
+            "UPDATE phrases SET \
+                folder_id = ?1, \
+                updated_at = CASE WHEN deleted_at IS NULL THEN ?2 ELSE updated_at END, \
+                deleted_at = COALESCE(deleted_at, ?2) \
+             WHERE folder_id = ?3",
+            params![TOMBSTONE_FOLDER_ID, now, id],
+        )
+        .map_err(db_err)?;
+        tx.execute("DELETE FROM folders WHERE id = ?1", params![id])
             .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
         Ok(true)
     }
 
@@ -1906,11 +1932,33 @@ mod tests {
     }
 
     #[test]
-    fn folder_not_empty_blocks_delete() {
+    fn deleting_folder_soft_deletes_its_phrases() {
         let db = db();
         let f = new_folder(&db, "Inbox");
-        new_phrase(&db, &f.id, "A", vec![Segment::Text { text: "x".into() }]);
-        let err = db.delete_folder(&f.id).unwrap_err();
+        let p = new_phrase(&db, &f.id, "A", vec![Segment::Text { text: "x".into() }]);
+
+        assert!(db.delete_folder(&f.id).unwrap());
+
+        // folder is gone and its phrase is now a tombstone (for sync propagation)
+        assert!(!db.list_folders().unwrap().iter().any(|x| x.id == f.id));
+        let gone = db.get_phrase(&p.id).unwrap().unwrap();
+        assert!(gone.deleted_at.is_some());
+    }
+
+    #[test]
+    fn deleting_folder_with_child_folders_is_refused() {
+        let db = db();
+        let parent = new_folder(&db, "Parent");
+        let child = Folder {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Child".into(),
+            parent_id: Some(parent.id.clone()),
+            created_at: now_iso(),
+            enabled: true,
+        };
+        db.create_folder(&child).unwrap();
+
+        let err = db.delete_folder(&parent.id).unwrap_err();
         assert!(matches!(err, DomainError::FolderNotEmpty(_)));
     }
 

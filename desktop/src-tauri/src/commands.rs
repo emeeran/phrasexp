@@ -19,7 +19,12 @@ fn not_found(msg: impl Into<String>) -> ApiError {
 // -- Folders --------------------------------------------------------------- //
 #[tauri::command]
 pub fn list_folders(state: State<'_, AppState>) -> Result<Vec<Folder>, ApiError> {
-    Ok(state.db.list_folders()?)
+    Ok(state
+        .db
+        .list_folders()?
+        .into_iter()
+        .filter(|f| f.id != crate::db::repo::TOMBSTONE_FOLDER_ID)
+        .collect())
 }
 
 #[tauri::command]

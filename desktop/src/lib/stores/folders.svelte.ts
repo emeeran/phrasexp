@@ -50,7 +50,8 @@ export const foldersStore = $state({
   async remove(id: string): Promise<boolean> {
     try {
       await api.deleteFolder(id);
-      await this.load();
+      await Promise.all([this.load(), phrasesStore.load()]);
+      if (phrasesStore.selectedFolderId === id) phrasesStore.selectFolder(null);
       return true;
     } catch (e) {
       toast(errMsg(e), "err");

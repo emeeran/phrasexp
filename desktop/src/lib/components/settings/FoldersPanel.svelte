@@ -18,14 +18,12 @@
   }
 
   async function removeFolder(f: { id: string; name: string }) {
-    if (!confirm(`Delete folder "${f.name}"? It must be empty — merge or delete its snippets first.`)) return;
+    const count = foldersStore.counts.get(f.id) ?? 0;
+    const extra = count > 0 ? ` Its ${count} snippet${count === 1 ? "" : "s"} will be deleted too.` : "";
+    if (!confirm(`Delete folder "${f.name}"?${extra}`)) return;
     const ok = await foldersStore.remove(f.id);
     if (!ok) {
-      const count = foldersStore.counts.get(f.id) ?? 0;
-      folderErr = {
-        ...folderErr,
-        [f.id]: count > 0 ? `Has ${count} snippet${count === 1 ? "" : "s"} — merge or delete them first.` : "Delete failed",
-      };
+      folderErr = { ...folderErr, [f.id]: "Delete failed" };
     }
   }
 
@@ -97,7 +95,7 @@
         {/each}
       </div>
     {/if}
-    <p class="faint">Deleting requires an empty folder — ⇄ merge moves its snippets into another folder first. Toggle the switch to mute without deleting.</p>
+    <p class="faint">Deleting a folder also deletes the snippets inside it — ⇄ merge moves them into another folder instead. Toggle the switch to mute without deleting.</p>
   </section>
 </div>
 
