@@ -874,6 +874,7 @@ pub fn run() {
             commands::list_ai_actions,
             commands::save_ai_action,
             commands::delete_ai_action,
+            commands::reorder_ai_actions,
             commands::run_ai_action,
             commands::ai_decide,
             commands::ai_cancel,

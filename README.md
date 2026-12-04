@@ -3,30 +3,40 @@
 ![PhraseXp](media/phrasexp_brand.png)
 
 **A fast, keyboard-first text expander and productivity tool for developers.**
+**Current version: 1.10.0.**
 
-PhraseXp is a cross-platform text expansion tool built with **Rust, Tauri 2, and Svelte**.
+PhraseXp is a cross-platform text expansion tool built with **Rust, Tauri 2, and Svelte**.
+
+> **Documentation:** the [user manual](docs/user-manual.md), [architecture](docs/architecture.md),
+> [developer guide](docs/developer-guide.md), [security and privacy](docs/security-and-privacy.md),
+> and [IPC/data reference](docs/reference/ipc-and-data.md) cover the current codebase.
+> `desktop/HOW_TO_USE.md` is a historical guide kept for reference.
 
 I built it because my preferred text expander, aText Pro, didn't support Linux. After trying several alternatives, I decided to build a tool that combines the features I wanted from **aText, PhraseExpress, and Espanso**, along with developer-focused workflows such as macros, spellcheck, clipboard history, and AI-assisted editing.
 
 ## ✨ Features
 
-- ⚡ **Silent autotext** — expand shortcuts automatically as you type
+- ⚡ **Silent autotext** — expand shortcuts automatically as you type
 
-- ⌨️ **Global hotkey popup** — search and insert phrases from anywhere
+- ⌨️ **Global hotkey popup** — search and insert phrases from anywhere
 
-- 🧩 **Rich macros** — dates, date math, UUIDs, random IDs, calculations, clipboard content, regex, and more
+- 🧩 **Rich macros** — 19 segment types: dates, date math, UUIDs, random values, calculations, clipboard content, nested phrases, input forms, images, shell output, counters, citations, and AI
 
-- ✍️ **As-you-type spellcheck** — with per-application exclusions
+- ✍️ **As-you-type spellcheck** — fuzzy ranking, learned corrections, offer mode, and per-application exclusions
 
-- 🤖 **AI integration** — use your own OpenAI, Groq, or DeepSeek API key
+- 🤖 **AI integration** — use your own OpenAI, Groq, or DeepSeek API key, with editable actions, selection rewriting, and phrase variations
 
-- 📋 **Clipboard history** — quickly retrieve previous clipboard entries
+- 📋 **Clipboard history** — quickly retrieve previous clipboard entries
 
-- 🔐 **Optional encryption** — protect stored data with at-rest encryption
+- 📦 **Import / export / sync** — PhraseXp JSON, CSV, TextExpander, Espanso, AutoHotKey, aText, plus folder-based multi-device sync
 
-- 🖥️ **Cross-platform** — Linux (primary), Windows, and macOS
+- 🗂️ **Library tools** — folders, tags, duplicate finder, usage stats, version history, and soft deletes
 
-- 🔧 **Developer-focused** — snippets, commands, templates, regex, boilerplate, and more
+- 🔐 **Optional encryption** — protect stored data with at-rest encryption
+
+- 🖥️ **Cross-platform** — Linux (primary), Windows, and macOS
+
+- 🔧 **Developer-focused** — snippets, commands, templates, regex triggers, boilerplate, and more
 
 ### Platform support
 
@@ -36,7 +46,7 @@ I built it because my preferred text expander, aText Pro, didn't support Linux. 
 | Hotkey popup / chooser | ✅ | ✅ | ✅ (popup takes app focus) |
 | App-scoped phrases, app exclusions | ✅ | ✅ | ⏳ frontmost-app detection pending (scopes fire globally) |
 | Clipboard history | ✅ (native Wayland) | ✅ | ✅ |
-| Markdown rich paste | ✅ | plain-text fallback | ✅ |
+| Markdown rich paste | ✅ | ✅ (plain-text fallback if the target ignores HTML) | ✅ |
 | At-rest encryption key store | Secret Service | Credential Manager | Keychain |
 
 Known limits (all platforms): the keystroke decoder assumes a **US keyboard
@@ -129,10 +139,19 @@ the listener; the app surfaces this state in its header.
 
 ### Build from Source
 
+Prerequisites: Rust (stable), Node.js 20+, and the Tauri 2 system packages for
+your platform. On Linux (Ubuntu/Debian):
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+```
+
+Then:
+
 ```bash
 git clone https://github.com/emeeran/phrasexp.git
-cd phrasexp
-
+cd phrasexp/desktop
 npm install
 npm run tauri dev
 ```
@@ -140,10 +159,13 @@ npm run tauri dev
 For a production build:
 
 ```bash
+cd desktop
 npm run tauri build
 ```
 
-> See the repository documentation for platform-specific dependencies and build instructions.
+> The root directory has no `package.json`; all npm/Tauri commands run from
+> `desktop/`. See the [developer guide](docs/developer-guide.md) for tests,
+> linting, release steps, and platform-specific notes.
 
 ---
 
@@ -171,6 +193,18 @@ The Rust core handles operating-system integration and performance-sensitive fun
 
 ---
 
+## 📚 Documentation
+
+| Document | Audience |
+| --- | --- |
+| [User Manual](docs/user-manual.md) | Installation, phrases, triggers, macros, AI, spellcheck, sync, troubleshooting |
+| [Architecture](docs/architecture.md) | Runtime model, expansion pipeline, storage, injection, platforms |
+| [Developer Guide](docs/developer-guide.md) | Setup, tests, conventions, extending, releasing |
+| [Security & Privacy](docs/security-and-privacy.md) | Threat model, data inventory, encryption, network egress |
+| [IPC & Data Reference](docs/reference/ipc-and-data.md) | Tauri commands, events, DTOs, schema, file formats |
+
+---
+
 ## 🔒 Privacy & Security
 
 PhraseXp is designed around local-first usage.
@@ -189,23 +223,26 @@ Review the implementation and documentation for the exact security model before 
 
 ## 🗺️ Roadmap
 
-- [ ]  Improved phrase management
+Shipped in the current line:
 
-- [ ]  Advanced macro system
+- [x] Folder-based phrase management with tags, mute, merge, and duplicate cleanup
+- [x] 19 macro types, including AI, citations, shell, images, counters, delays, and cursor placement
+- [x] Import/export (PhraseXp JSON, CSV, TextExpander, Espanso, AutoHotKey, aText)
+- [x] Folder-based multi-device sync with last-writer-wins merging and optional snapshot encryption
+- [x] AI actions, selection rewriting, and phrase variations
+- [x] Spellcheck with offer mode, learned corrections, and exclusions
+- [x] Version history, usage statistics, and soft deletes
+- [x] Cross-platform CI and tag-driven release bundles
 
-- [ ]  Import/export
+Open areas:
 
-- [ ]  Phrase synchronization
-
-- [ ]  Expanded AI workflows
-
-- [ ]  Improved Wayland support
-
-- [ ]  Additional customization
-
-- [ ]  Automated testing
-
-- [ ]  Improved documentation
+- [ ] Frontmost-application detection on macOS for per-app scoping
+- [ ] Interactive sync conflict resolution (beyond last-writer-wins)
+- [ ] Broader non-US keyboard layout support
+- [ ] Further Wayland hardening across compositors
+- [ ] A counter-reset control and other small library-management polish
+- [ ] Expanded AI workflows
+- [ ] Continued documentation upkeep
 
 ---
 

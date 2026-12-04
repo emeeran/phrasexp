@@ -234,11 +234,11 @@ pub struct AiAction {
 }
 
 /// Stable ids for the seeded builtin actions (also used by the frontend picker).
-/// The 2026-11 menu revamp curated this to a single ordered 13-tool set — the
+/// The 2026-11 menu revamp curated this to a single ordered 14-tool set — the
 /// order here IS the popup menu order (first 9 rows get 1-9 quick keys). Existing
 /// installs are converged onto it by the REVAMPED/RETIRED passes in `run_migrations`;
 /// fresh installs seed it directly.
-pub const BUILTIN_AI_ACTIONS: [(&str, &str, &str); 13] = [
+pub const BUILTIN_AI_ACTIONS: [(&str, &str, &str); 14] = [
     (
         "ai-grammar",
         "Grammar check",
@@ -304,6 +304,11 @@ pub const BUILTIN_AI_ACTIONS: [(&str, &str, &str); 13] = [
         "Passive voice",
         "Convert active-voice sentences to passive voice where a natural passive form exists. Keep the meaning, tense, and roughly the length. Keep formatting and line breaks:\n{clipboard}",
     ),
+    (
+        "ai-define",
+        "Define",
+        "Define the selected word or phrase in detail: its meaning, part of speech, pronunciation if useful, and 2-3 example sentences showing different senses. Add common synonyms and brief usage notes where helpful. Keep it compact and skimmable — no preamble:\n{clipboard}",
+    ),
 ];
 
 /// Builtins retired by merging into a near-duplicate sibling: (retired id, its
@@ -339,7 +344,7 @@ pub const MERGED_AI_ACTIONS: [(&str, &str, &str, &str); 4] = [
 
 /// 2026-11 menu revamp: (id, new name, new template, pre-revamp templates). On
 /// existing installs the seeding pass retitles, re-prompts, and re-sorts an
-/// untouched row (matched on template verbatim) onto the curated 13-tool menu; a
+/// untouched row (matched on template verbatim) onto the curated 14-tool menu; a
 /// user-edited template is kept — it just stays where it was in the menu. The
 /// `sort_order` written is the id's position in `BUILTIN_AI_ACTIONS`.
 pub const REVAMPED_AI_ACTIONS: [(&str, &str, &str, &[&str]); 10] = [

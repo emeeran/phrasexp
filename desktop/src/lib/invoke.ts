@@ -146,6 +146,8 @@ export const api = {
   listAiActions: () => invoke<AiAction[]>("list_ai_actions"),
   saveAiAction: (payload: AiAction) => invoke<AiAction>("save_ai_action", { payload }),
   deleteAiAction: (actionId: string) => invoke<void>("delete_ai_action", { actionId }),
+  /** Persist the popup menu order (drag-and-drop); ids are stored top-to-bottom. */
+  reorderAiActions: (ids: string[]) => invoke<void>("reorder_ai_actions", { ids }),
   /** Run an AI action on the captured selection (Rust-side slot); the rewrite streams
    *  back as `ai-delta` events and the popup re-shows in result mode (`ai-result`) —
    *  nothing is pasted until ai_decide. `params` fills the template's interactive

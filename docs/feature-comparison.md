@@ -4,24 +4,24 @@ Positioning first: PhraseXp and PhraseExpress are text expanders (they type for 
 
 ## Feature matrix
 
-| Feature | PhraseXp 1.4.1 | PhraseExpress Pro | QuillBot (Premium) |
+| Feature | PhraseXp 1.10.0 | PhraseExpress Pro | QuillBot (Premium) |
 |---|---|---|---|
 | **Abbreviation autotext** (type `br,` → expands) | ✅ silent, case-adaptive, after-delimiter mode, regex triggers | ✅ its core feature, very mature | ❌ |
 | **Triggering** | autotext, global popup hotkey, per-phrase hotkeys, multi-match chooser, regex | autotext, menu popup, hotkeys, autocomplete-as-you-type | ❌ |
 | **Case adaptation** (`BR,` → ALL CAPS) | ✅ global + per-phrase override | ✅ | ❌ |
 | **App-scoped phrases** | ✅ (window-title substring) | ✅ (per-app, more granular) | ❌ |
-| **Macros / dynamic content** | ✅ 11 kinds: datetime, datemath, input forms (text/select/checkbox), random, math, clipboard, nested phrases, env vars, pick, file, delay, cursor-position | ✅ far richer: forms, program launch, mouse automation, scripting language, file operations, email automation, calculations | ❌ |
+| **Macros / dynamic content** | ✅ 19 kinds: datetime, datemath, input forms (text/select/checkbox), random, math, clipboard, nested phrases, env vars, pick, file, image, AI, AI action, UUID, shell, citation, counter, delay, cursor-position | ✅ far richer: forms, program launch, mouse automation, scripting language, file operations, email automation, calculations | ❌ |
 | **AI macros / rewrite** | ✅ `ai` + `aiaction` macros, streaming results, replace/insert/retry/discard, bring-your-own key (Groq/DeepSeek/OpenAI/custom), ✨variations generator | ⚠️ limited (no native LLM integration; third-party glue needed) | ✅ its core: paraphraser with modes/tones, grammar fix, translator |
 | **Grammar/spellcheck while typing** | ✅ built-in: 65K-word dict, SymSpell + Damerau-Levenshtein + Soundex, learns accepted corrections, offer-popup or silent, per-app exclusions | ⚠️ basic; relies on OS/Office spellcheck | ✅ strong (its other core feature) |
 | **Clipboard history** | ✅ text-only, 100 entries, copy-back, save-as-phrase | ✅ multi-format, longer history, search | ❌ |
 | **Rich text / formatted snippets** | ⚠️ Markdown → HTML paste (works in rich-paste apps) | ✅ full RTF/HTML/images formatting | ❌ |
-| **Inline input forms** (fill-in blanks at trigger time) | ✅ via `input` macro + `{param}` prompts | ✅ very mature (forms with dropdowns, date pickers) | ❌ |
+| **Inline input forms** (fill-in blanks at trigger time) | ✅ via `inputform` macro (text, select, checkbox) + `{param}` prompts | ✅ very mature (forms with dropdowns, date pickers) | ❌ |
 | **Caret repositioning after expansion** | ✅ `cursor` macro | ✅ | ❌ |
 | **Nested phrases** (reuse inside phrases) | ✅ `nested` macro | ✅ | ❌ |
 | **Version history / restore** | ✅ per-phrase snapshots | ✅ | ⚠️ web app revision history |
-| **Sync / sharing** | ✅ file-based (Syncthing/WebDAV/git folder), last-writer-wins + tombstones | ✅ Pro tier: SQL/SCP server, cloud sync, team sharing — enterprise-grade | ✅ cloud-native (account required) |
+| **Sync / sharing** | ✅ file-based (Syncthing/WebDAV/git folder), last-writer-wins + tombstones, optional AES-256-GCM snapshot encryption | ✅ Pro tier: SQL/SCP server, cloud sync, team sharing — enterprise-grade | ✅ cloud-native (account required) |
 | **Import** | ✅ CSV, JSON, AutoHotKey, aText, TextExpander, Espanso | ✅ imports from most expanders | ❌ |
-| **Export / backup** | ✅ JSON | ✅ | ⚠️ limited |
+| **Export / backup** | ✅ JSON backup plus CSV, TextExpander CSV, and Espanso YAML | ✅ | ⚠️ limited |
 | **Privacy / offline** | ✅ 100% local; network only for AI you enable; AES at rest + OS keychain | ✅ local, optional cloud | ❌ cloud-only — everything you write is sent to their servers |
 | **Platform** | Linux (primary), Windows, macOS | Windows (primary, deep Office integration), macOS, iOS/Android | Web + browser extension + Word/Google Docs plugins |
 | **License model** | Local-first, your build | Commercial, per-seat, subscription or perpetual | Freemium, subscription |
@@ -39,5 +39,21 @@ Positioning first: PhraseXp and PhraseExpress are text expanders (they type for 
 
 ## Gaps vs PhraseExpress (roadmap candidates)
 
-- **Script/executable macros** (run a command, insert its output) — PhraseXp has no equivalent yet.
-- **Image snippets** — PhraseExpress supports rich image content; PhraseXp is text-only.
+- **Program and mouse automation** — PhraseXp can run a shell command and insert
+  its output, but it does not launch applications, drive the mouse, or offer a
+  full scripting language.
+- **Enterprise team libraries** — sharing is a folder plus last-writer-wins
+  merge, not server-backed libraries with permissions and roles.
+- **Per-application scoping depth** — PhraseXp matches a window-title substring;
+  PhraseExpress has finer-grained, executable-aware rules. On macOS, PhraseXp
+  scoping is not implemented yet.
+- **Rich content fidelity** — Markdown renders to HTML and PNG images are
+  supported, but PhraseXp does not preserve arbitrary RTF or Office formatting.
+
+## Gaps independent of competitors
+
+- Interactive conflict resolution for sync (currently last-writer-wins).
+- Frontmost-application detection on macOS.
+- Broader non-US keyboard-layout coverage.
+- Wayland hardening across compositors.
+- Counter reset and other small library-management controls.

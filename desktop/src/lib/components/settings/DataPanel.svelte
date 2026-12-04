@@ -5,6 +5,7 @@
   import { app } from "$lib/stores/app.svelte";
   import { foldersStore } from "$lib/stores/folders.svelte";
   import { phrasesStore } from "$lib/stores/phrases.svelte";
+  import { settingsStore } from "$lib/stores/settings.svelte";
   import { toast } from "$lib/stores/toast.svelte";
   import type { PhraseSummary } from "$lib/types";
   import ImportWizard from "./ImportWizard.svelte";
@@ -134,11 +135,16 @@
 
   async function saveSyncDir() {
     try {
-      await api.syncSetDir(syncDir);
-      syncInfo = syncDir.trim()
+      const dir = syncDir.trim();
+      await api.syncSetDir(dir);
+      syncDir = dir;
+      // Keep the shared settings snapshot aligned so a settings draft created
+      // later starts from the saved path, not a pre-sync value.
+      if (settingsStore.values) settingsStore.values.sync_dir = dir;
+      syncInfo = dir
         ? { device: null, exported_at: null, phrases: null }
         : null;
-      toast(syncDir.trim() ? "Sync folder saved" : "Sync disabled", "ok");
+      toast(dir ? "Sync folder saved" : "Sync disabled", "ok");
     } catch (e) {
       toast(errMsg(e), "err");
     }
@@ -150,6 +156,7 @@
   async function saveSyncPassphrase() {
     try {
       await api.syncSetPassphrase(syncPassphrase);
+      if (settingsStore.values) settingsStore.values.sync_passphrase = syncPassphrase;
       toast(
         syncPassphrase
           ? "Snapshot encryption enabled — use the SAME passphrase on every device"

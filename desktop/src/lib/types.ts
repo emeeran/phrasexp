@@ -258,6 +258,8 @@ export interface Settings {
   encrypt_at_rest?: boolean;
   /** File-based sync folder (empty = off). Holds phrasexp-library.json. */
   sync_dir?: string;
+  /** Snapshot passphrase; empty = plaintext. Same value on every device. */
+  sync_passphrase?: string;
 }
 
 /** What one sync run did (Settings → Data → sync). */

@@ -84,6 +84,7 @@
     { id: "ai-formal", label: "Formal" },
     { id: "ai-casual", label: "Casual" },
     { id: "ai-shorten", label: "Shorter" },
+    { id: "ai-define", label: "Define" },
   ];
   const chipRow = $derived.by(() => {
     if (!aiOriginActionId) return [];
@@ -277,6 +278,22 @@
 
   // The template's interactive placeholder + prompt copy live in $lib/aiArgs
   // (pure, unit-tested, mirrors the Rust-side param_token rule).
+
+  // Drag-to-reorder in the action menu: adopt the new order immediately (so the
+  // highlight and 1-9 keys follow it), then persist; restore on failure.
+  async function reorderAi(ordered: AiAction[]) {
+    const prev = aiActions;
+    const selectedId = prev[aiSelected]?.id;
+    aiActions = ordered;
+    const nextSel = ordered.findIndex((a) => a.id === selectedId);
+    aiSelected = nextSel >= 0 ? nextSel : 0;
+    try {
+      await api.reorderAiActions(ordered.map((a) => a.id));
+    } catch (e) {
+      aiActions = prev;
+      error = errMsg(e);
+    }
+  }
 
   // Run the picked action. Actions whose template carries interactive placeholders
   // go through the aiarg prompt first (pre-filled with the last-used answers —
@@ -636,6 +653,7 @@
           preview={aiPreview}
           {busy}
           onpick={runAi}
+          onreorder={reorderAi}
         />
       {:else if mode === "aiarg" && aiArgAction}
         <PopupAiArg

@@ -289,7 +289,7 @@ impl Db {
                 params![id, old_template, new_template],
             );
         }
-        // 2026-11 menu revamp: converge untouched rows onto the curated 13-tool
+        // 2026-11 menu revamp: converge untouched rows onto the curated 14-tool
         // menu — retitle, re-prompt, and re-sort (position in BUILTIN_AI_ACTIONS).
         // Matched on template verbatim, like the passes above; a user-edited
         // action keeps its text and its menu slot. Runs after retemplating so an
@@ -1579,6 +1579,22 @@ impl Db {
         Ok(())
     }
 
+    /// Persist the popup menu order: each id's position in `ids` becomes its
+    /// `sort_order`. Unknown ids affect no rows and are ignored.
+    pub fn reorder_ai_actions(&self, ids: &[String]) -> DomainResult<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction().map_err(db_err)?;
+        for (i, id) in ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE ai_actions SET sort_order = ?2 WHERE id = ?1",
+                params![id, i as i64],
+            )
+            .map_err(db_err)?;
+        }
+        tx.commit().map_err(db_err)?;
+        Ok(())
+    }
+
     /// Idempotently append `word` to the spellcheck-ignore list (stored lowercased).
     /// Read-modify-write under a single connection lock so concurrent callers can't race.
     pub fn add_spellcheck_ignore(&self, word: &str) -> DomainResult<()> {
@@ -2722,6 +2738,29 @@ mod tests {
                 ..action
             })
             .is_err());
+    }
+
+    #[test]
+    fn reorder_ai_actions_persists_menu_order() {
+        let db = db();
+        let ids = |db: &Db| -> Vec<String> {
+            db.list_ai_actions()
+                .unwrap()
+                .into_iter()
+                .map(|a| a.id)
+                .collect()
+        };
+        let before = ids(&db);
+        let mut reversed = before.clone();
+        reversed.reverse();
+        assert_ne!(before, reversed);
+
+        db.reorder_ai_actions(&reversed).unwrap();
+        assert_eq!(ids(&db), reversed);
+
+        // Unknown ids are ignored, not an error.
+        db.reorder_ai_actions(&["does-not-exist".into()]).unwrap();
+        assert_eq!(ids(&db), reversed);
     }
 
     #[test]

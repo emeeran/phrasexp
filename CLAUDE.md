@@ -21,4 +21,6 @@ triggers, and OS-level input injection; a **Svelte 5** webview (`desktop/src/`) 
 ## Conventions
 - Tauri IPC: commands (`desktop/src-tauri/src/commands.rs`) + events; no HTTP.
 - Capabilities scoped in `desktop/src-tauri/capabilities/default.json`.
-- See `desktop/HOW_TO_USE.md` for the user manual.
+- See `docs/user-manual.md` for the current user manual (1.10.0);
+  `desktop/HOW_TO_USE.md` is a historical guide.
+- See `docs/` for architecture, developer guide, security/privacy, and the IPC/data reference.

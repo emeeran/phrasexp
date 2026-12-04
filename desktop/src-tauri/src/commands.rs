@@ -387,6 +387,12 @@ pub fn delete_ai_action(state: State<'_, AppState>, action_id: String) -> Result
     Ok(state.db.delete_ai_action(&action_id)?)
 }
 
+/// Persist the popup menu order (drag-and-drop). Ids are stored top-to-bottom.
+#[tauri::command]
+pub fn reorder_ai_actions(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), ApiError> {
+    Ok(state.db.reorder_ai_actions(&ids)?)
+}
+
 /// Generate `count` rewording variations of `text` via the AI endpoint (PhraseExpress
 /// v18-style template variation — expansion then picks one at random via a Pick macro).
 #[tauri::command]
@@ -2066,15 +2072,29 @@ pub fn crypto_status(state: State<'_, AppState>) -> Result<serde_json::Value, Ap
     }))
 }
 
+/// Settings pages keep a full `Settings` draft seeded when the page mounts. The
+/// sync folder and passphrase are edited separately through `sync_set_dir` /
+/// `sync_set_passphrase`, so a stale draft saved later (from Features or AI)
+/// must not clear or revert them. Once configured, sync keeps using the saved
+/// location until the user changes it on the Data panel.
+fn preserve_sync_config(payload: &mut Settings, current: &Settings) {
+    payload.sync_dir = current.sync_dir.clone();
+    payload.sync_passphrase = current.sync_passphrase.clone();
+}
+
 #[tauri::command]
 pub fn set_settings(
-    payload: Settings,
+    mut payload: Settings,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<Settings, ApiError> {
     // Detect an encryption-at-rest toggle so we can re-migrate the whole library
     // (encrypt-all on enable, decrypt-all on disable) and avoid a mixed plaintext/cipher state.
-    let prev_encrypt_at_rest = state.db.load_settings().ok().map(|s| s.encrypt_at_rest);
+    let current = state.db.load_settings().ok();
+    let prev_encrypt_at_rest = current.as_ref().map(|s| s.encrypt_at_rest);
+    if let Some(current) = current.as_ref() {
+        preserve_sync_config(&mut payload, current);
+    }
     let saved = state.db.save_settings(&payload)?;
 
     // Apply runtime side-effects.
@@ -2186,6 +2206,24 @@ fn apply_update(existing: Phrase, u: PhraseUpdate) -> DomainResult<Phrase> {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn set_settings_preserves_dedicated_sync_config() {
+        let mut payload = Settings::defaults();
+        payload.popup_hotkey = "Control+Shift+P".into();
+        payload.sync_dir = String::new();
+        payload.sync_passphrase = String::new();
+
+        let mut current = Settings::defaults();
+        current.sync_dir = "/mnt/shared/phrasexp".into();
+        current.sync_passphrase = "correct horse".into();
+
+        preserve_sync_config(&mut payload, &current);
+
+        assert_eq!(payload.popup_hotkey, "Control+Shift+P");
+        assert_eq!(payload.sync_dir, "/mnt/shared/phrasexp");
+        assert_eq!(payload.sync_passphrase, "correct horse");
+    }
 
     #[test]
     fn ahk_hotstrings_map_options_to_execute_mode() {
