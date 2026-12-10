@@ -46,6 +46,48 @@ pub fn offer_latch_off() {
     OFFER_POPUP_SHOWN.store(false, Ordering::SeqCst);
 }
 
+/// Offer keys physically pressed but not yet released. The listener reads raw evdev
+/// events, which arrive a few ms BEFORE the compositor/Xwayland delivers the same key. If
+/// the popup acted on Enter/1-9/d and dropped its keyboard grab immediately, the grab could
+/// be gone by the time Xwayland routed that very key — so it landed in the text app
+/// instead: a stray "d", or a newline that threw the correction's backspace count off
+/// ("corracrection" → "co" + "correction"). `release_keyboard` therefore waits for these
+/// keys to come back up (the press was certainly delivered, under the grab, by then).
+static OFFER_KEYS_HELD: Mutex<Vec<rdev::Key>> = Mutex::new(Vec::new());
+
+/// Listener: an offer key was routed to the popup (physical press).
+pub(super) fn offer_key_down(key: rdev::Key) {
+    if let Ok(mut g) = OFFER_KEYS_HELD.lock() {
+        if !g.contains(&key) {
+            g.push(key);
+        }
+    }
+}
+
+/// Listener: any key released.
+pub(super) fn offer_key_up(key: rdev::Key) {
+    if let Ok(mut g) = OFFER_KEYS_HELD.lock() {
+        g.retain(|k| *k != key);
+    }
+}
+
+/// Block until every routed offer key is released (capped at `max`), plus a short grace
+/// for Xwayland to process the release under the grab. Call before dropping the grab.
+pub fn wait_offer_keys_released(max: std::time::Duration) {
+    let deadline = std::time::Instant::now() + max;
+    let held = || OFFER_KEYS_HELD.lock().map(|g| !g.is_empty()).unwrap_or(false);
+    if !held() {
+        return;
+    }
+    while held() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    if let Ok(mut g) = OFFER_KEYS_HELD.lock() {
+        g.clear(); // a missed release must not delay the next offer
+    }
+    std::thread::sleep(std::time::Duration::from_millis(30));
+}
+
 pub fn offer_latch_active() -> bool {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -405,6 +447,26 @@ mod tests {
         // no pending offer → None
         let no_offer: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         assert_eq!(take_pending_offer("the", &no_offer, &candidates), None);
+    }
+
+    #[test]
+    fn wait_offer_keys_released_returns_once_keys_come_up() {
+        use std::time::{Duration, Instant};
+        // Nothing held → no wait at all.
+        let t = Instant::now();
+        wait_offer_keys_released(Duration::from_secs(2));
+        assert!(t.elapsed() < Duration::from_millis(20));
+        // Held key released from another thread (the listener) → returns promptly.
+        offer_key_down(rdev::Key::Return);
+        let up = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(40));
+            offer_key_up(rdev::Key::Return);
+        });
+        let t = Instant::now();
+        wait_offer_keys_released(Duration::from_secs(2));
+        up.join().unwrap();
+        assert!(t.elapsed() >= Duration::from_millis(40));
+        assert!(t.elapsed() < Duration::from_millis(500));
     }
 
     #[test]

@@ -2024,8 +2024,15 @@ pub fn grab_keyboard(app: tauri::AppHandle) {
 /// Release the keyboard grab taken by `grab_keyboard`. Called on every offer dismiss path
 /// (accept / ignore / Esc) before hiding — also belt-and-suspenders for the auto-release X does
 /// when the window unmaps.
+///
+/// Async so the key-release wait below never blocks the GTK main thread.
 #[tauri::command]
-pub fn release_keyboard(app: tauri::AppHandle) {
+pub async fn release_keyboard(app: tauri::AppHandle) {
+    // Keep the grab until the key that dismissed the popup (Enter / 1-9 / d / Esc) is
+    // released: our evdev listener sees it before Xwayland delivers it, so ungrabbing
+    // now would let that same key land in the text app (stray "d", or a newline that
+    // leaves the typo's first chars behind after the correction's backspaces).
+    crate::triggers::autotext::wait_offer_keys_released(std::time::Duration::from_millis(400));
     // Stop routing nav keys to the (now-dismissed) offer popup.
     crate::triggers::autotext::offer_latch_off();
     on_main(&app, |a| {

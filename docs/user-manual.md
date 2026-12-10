@@ -1226,7 +1226,7 @@ location changes and the library appears empty. Keep backups.
 | Word + Space | Trigger spellcheck (when enabled). |
 
 Inside the spellcheck offer popup: `1`–`9` choose a candidate, `Esc` dismisses,
-`Backspace` deletes the typed word, and `d` or `+` adds the original word to
+`Backspace` deletes the typed word, and `A` or `+` adds the original word to
 the dictionary.
 
 ---

@@ -59,10 +59,10 @@
   </div>
 
   <div class="offer-actions">
-    <button class="ghost tiny" onclick={onignore} disabled={busy} title="Add to dictionary (+ or d)">
+    <button class="ghost tiny" onclick={onignore} disabled={busy} title="Add to dictionary (+ or A)">
       ＋ Add “{original}” to dictionary
     </button>
-    <span class="hint">↑↓ · ⏎ · Esc · ⌫ · +</span>
+    <span class="hint">↑↓ · ⏎ · Esc · ⌫ · A</span>
   </div>
 </div>
 

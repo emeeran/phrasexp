@@ -424,7 +424,7 @@
     } else if (/^[1-9]$/.test(name)) {
       const cand = offerCandidates[Number(name) - 1];
       if (cand) void acceptOffer(cand);
-    } else if (name === "d" || name === "plus") {
+    } else if (name === "a" || name === "plus") {
       void ignoreOffer();
     }
   }

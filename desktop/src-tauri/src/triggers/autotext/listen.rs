@@ -84,7 +84,7 @@ fn offer_nav_key(key: Key, shift: bool) -> Option<&'static str> {
             Num9 => "9",
             _ => unreachable!(),
         }),
-        KeyD if !shift => Some("d"),
+        KeyA => Some("a"), // "A" = Add to dictionary (with or without Shift)
         _ => None,
     }
 }
@@ -561,6 +561,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                         pending = None;
                         if let Some(name) = offer_nav_key(key, shift) {
                             crate::debug_log(&format!("offer-nav routed: {name}"));
+                            super::offer::offer_key_down(key);
                             let _ = app_h.emit("offer-key", name);
                             return;
                         }
@@ -838,6 +839,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     }
                 }
                 EventType::KeyRelease(key) => {
+                    super::offer::offer_key_up(key);
                     track_modifier(key, false, &mut shift, &mut ctrl, &mut alt, &mut meta)
                 }
                 _ => {}
