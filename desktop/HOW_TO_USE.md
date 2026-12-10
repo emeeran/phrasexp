@@ -341,7 +341,7 @@ clipboard history in the DB; key kept in the OS keychain).
 - A reference table of every keyboard shortcut (reflects your configured popup + spellcheck hotkeys).
 
 ### About section
-- Version, stack, and credits. Developed by **Dawnstar**.
+- Version, stack, and credits. Developed by **Meeran Esmail**.
 
 > AI configuration lives on its own **AI page** (sidebar), not in Settings.
 

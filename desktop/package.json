@@ -1,7 +1,8 @@
 {
   "name": "desktop",
-  "version": "1.10.0",
+  "version": "1.10.2",
   "description": "",
+  "author": "Meeran Esmail",
   "type": "module",
   "scripts": {
     "dev": "vite dev",

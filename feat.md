@@ -10,6 +10,8 @@
 4. **Built-in as-you-type spellchecker** — SymSpell + Damerau-Levenshtein + Soundex, bigram/QWERTY/case-aware ranking, silent or offer-popup modes, learned corrections, per-app exclusions. Fully local, 65K-word dictionary.
 5. **Local-first library + data tools** — folders/tags, duplicate finder, usage stats, 50-deep version history, soft deletes, clipboard history, at-rest AES-256-GCM encryption via OS keychain, and 6-format import/export.
 
+
+
 ## Top 5 unique advantages over competitors
 
 1. **Real local spellchecker bundled in an expander** — none of Espanso, TextExpander, aText, or PhraseExpress ship a learning, local, configurable spellchecker. This is the clearest technical differentiator.
@@ -20,4 +22,4 @@
 
 One honesty caveat: the docs claim delimiter-gated expansion is unmatched, but Espanso's `word: true` is close — so I'd lead with spellcheck, BYO-key AI, import breadth, and encrypted serverless sync, which are harder to dispute.
 
-Also worth flagging from `AUDIT.md`: four serious blockers (untrusted macro execution via import/sync, tombstone sync bug, silent injection failures, corrupt-snapshot wipe) were real and are marked fixed, but several High items remain open — notably no persistent error log for the tray-hidden app, folder_id dropped on phrase move, and plaintext sensitive bodies in sync snapshots. None are architectural, but they're the gap between "impressive" and "shippable."
+Also worth flagging from `AUDIT.md`: four serious blockers (untrusted macro execution via import/sync, tombstone sync bug, silent injection failures, corrupt-snapshot wipe) were real and are marked fixed, but several High items remain open — notably no persistent error log for the tray-hidden app, folder\_id dropped on phrase move, and plaintext sensitive bodies in sync snapshots. None are architectural, but they're the gap between "impressive" and "shippable."

@@ -1,8 +1,8 @@
 [package]
 name = "phrasexp"
-version = "1.10.0"
+version = "1.10.2"
 description = "Lightweight local-first text expander"
-authors = ["Meeran"]
+authors = ["Meeran Esmail"]
 edition = "2021"
 
 [lib]
