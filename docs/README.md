@@ -6,7 +6,7 @@ key listening, spellcheck, clipboard capture, AI calls, and native input
 injection; a **Svelte 5** webview provides the interface.
 
 This directory is the documentation hub. The documents are written for the
-current codebase (**PhraseXp 1.10.0**) and are organized by audience.
+current codebase (**PhraseXp 1.10.2**) and are organized by audience.
 
 ## Start here
 
@@ -74,7 +74,7 @@ Repository-level documents:
 | Item | Value |
 |---|---|
 | Product name | PhraseXp |
-| Version in tree | 1.10.0 (`desktop/src-tauri/Cargo.toml`, `tauri.conf.json`, `package.json`) |
+| Version in tree | 1.10.2 (`desktop/src-tauri/Cargo.toml`, `tauri.conf.json`, `package.json`) |
 | Desktop stack | Tauri 2, Rust 2021, Svelte 5, Vite 6, TypeScript |
 | Storage | SQLite via `rusqlite` (bundled), optional AES-256-GCM at-rest encryption |
 | Key listening | `rdev` (X11/macOS/Windows) plus an `evdev` fallback on Wayland |

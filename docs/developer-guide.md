@@ -1,6 +1,6 @@
 # PhraseXp Developer Guide
 
-**Version covered:** PhraseXp 1.10.0
+**Version covered:** PhraseXp 1.10.2
 
 This guide covers building, testing, extending, and releasing the desktop
 application. For the runtime design behind these instructions, see
@@ -390,11 +390,12 @@ Releases are tag-driven. Full signing details are in
 1. Bump the version in:
    - `desktop/src-tauri/Cargo.toml`
    - `desktop/src-tauri/tauri.conf.json`
-   - `desktop/package.json` (dev-only, but keep it consistent)
+   - `desktop/package.json` and `desktop/package-lock.json` (dev-only, but keep them consistent)
+   - `desktop/src-tauri/Cargo.lock` (the `phrasexp` package entry)
 2. Commit and tag:
 
    ```bash
-   git tag v1.10.0
+   git tag v1.10.2
    git push origin main --tags
    ```
 

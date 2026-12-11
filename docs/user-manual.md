@@ -1,6 +1,6 @@
 # PhraseXp User Manual
 
-**Version covered:** PhraseXp 1.10.0
+**Version covered:** PhraseXp 1.10.2
 **Applies to:** Linux (primary), Windows, macOS
 
 PhraseXp is a local-first text expander. You type a short abbreviation in any
@@ -46,7 +46,7 @@ configure.
 Install the generated `.deb`:
 
 ```bash
-sudo apt install ./PhraseXp_1.10.0_amd64.deb
+sudo apt install ./PhraseXp_1.10.2_amd64.deb
 ```
 
 Then launch **PhraseXp** from the application menu, or run:
@@ -75,8 +75,8 @@ Optional Linux helpers:
 Tauri can produce an AppImage. Make it executable and run it:
 
 ```bash
-chmod +x PhraseXp_1.10.0_amd64.AppImage
-./PhraseXp_1.10.0_amd64.AppImage
+chmod +x PhraseXp_1.10.2_amd64.AppImage
+./PhraseXp_1.10.2_amd64.AppImage
 ```
 
 The same runtime dependencies apply. If the AppImage fails to start on a minimal
@@ -861,9 +861,12 @@ supports:
 | **1–9** | Accept that candidate directly. |
 | **Esc** | Dismiss the offer without changing anything. |
 | **Backspace** | Delete the typed word. |
-| **d** or **+** | Add the original word to the dictionary. |
+| **A** or **+** | Add the original word to the dictionary. (Before 1.10.2 this was **d**.) |
 
 The popup shows a live character diff between the original and each candidate.
+
+The popup keeps the keyboard until you release the key you pressed, so that
+key (Enter, a digit, **A**) never also reaches the app you are typing in.
 
 ### 9.5 Learning and undo
 

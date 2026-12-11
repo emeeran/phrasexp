@@ -1,6 +1,6 @@
 # IPC and Data Reference
 
-**Version covered:** PhraseXp 1.10.0
+**Version covered:** PhraseXp 1.10.2
 
 This is the authoritative reference for the Rust ↔ frontend boundary: every
 Tauri command, every emitted event, the DTOs they exchange, the settings shape,
@@ -656,8 +656,12 @@ window focus. Retries up to 12 times. Used by the offer and chooser modes.
 
 ### `release_keyboard() → void`
 
-Releases the grab, clears offer-key routing, and on macOS returns activation to
-the previous app.
+Async. First waits (up to 400 ms) until every key routed to the offer popup has
+been physically released, then releases the grab, clears offer-key routing, and
+on macOS returns activation to the previous app. The wait matters because the
+listener reads raw evdev events, which arrive before Xwayland delivers the same
+key: ungrabbing immediately would let the dismissing key (Enter, a digit, `A`)
+also land in the text app and throw off the correction's backspace count.
 
 ---
 

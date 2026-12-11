@@ -1,7 +1,7 @@
 # PhraseXp — How to Use Guide
 
 > **Historical guide.** This document describes an older release (1.4.1) and is
-> kept for reference. For the current application (1.10.0), use
+> kept for reference. For the current application (1.10.2), use
 > [`docs/user-manual.md`](../docs/user-manual.md).
 
 A lightweight, local-first text expander. Type an abbreviation and it expands into a full phrase;

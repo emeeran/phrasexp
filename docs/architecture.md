@@ -1,6 +1,6 @@
 # PhraseXp Architecture
 
-**Version covered:** PhraseXp 1.10.0
+**Version covered:** PhraseXp 1.10.2
 
 This document describes how PhraseXp is put together: the process model, the
 runtime data flow from a keystroke to an injected expansion, the storage layer,
@@ -482,6 +482,12 @@ from phrase bodies. Everything is local; there is no dictionary service.
 The offer popup is a mode of the popup window. Its navigation keys are routed
 by the listener as `offer-key` events because the X11 grab delivers keys to the
 popup window rather than the DOM.
+
+Because the listener reads raw evdev events, it sees a key a few milliseconds
+before Xwayland delivers it. `release_keyboard` therefore keeps the grab until
+the routed keys are physically released (`offer::wait_offer_keys_released`,
+capped at 400 ms); ungrabbing at once let the dismissing key leak into the text
+app — a stray letter, or a newline that left the typo's first characters behind.
 
 ---
 

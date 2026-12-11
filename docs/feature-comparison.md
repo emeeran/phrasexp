@@ -4,7 +4,7 @@ Positioning first: PhraseXp and PhraseExpress are text expanders (they type for 
 
 ## Feature matrix
 
-| Feature | PhraseXp 1.10.0 | PhraseExpress Pro | QuillBot (Premium) |
+| Feature | PhraseXp 1.10.2 | PhraseExpress Pro | QuillBot (Premium) |
 |---|---|---|---|
 | **Abbreviation autotext** (type `br,` → expands) | ✅ silent, case-adaptive, after-delimiter mode, regex triggers | ✅ its core feature, very mature | ❌ |
 | **Triggering** | autotext, global popup hotkey, per-phrase hotkeys, multi-match chooser, regex | autotext, menu popup, hotkeys, autocomplete-as-you-type | ❌ |

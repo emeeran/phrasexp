@@ -1,6 +1,6 @@
 # Security and Privacy
 
-**Version covered:** PhraseXp 1.10.0
+**Version covered:** PhraseXp 1.10.2
 
 PhraseXp is a local-first desktop application that listens to global keystrokes
 and injects text into other applications. That combination deserves a clear

@@ -4,7 +4,7 @@ A lightweight, local-first text expander in the spirit of PhraseExpress. Type an
 abbreviation and it expands into a full phrase, or summon a search popup with a
 global hotkey. The **Rust core** owns storage, triggers, spellcheck, clipboard
 capture, AI calls, and OS-level input injection; a **Svelte 5** webview provides
-the UI. Current version: **1.10.0**.
+the UI. Current version: **1.10.2**.
 
 This file is a desktop-focused developer summary. The authoritative documents
 live in [`../docs/`](../docs/):
