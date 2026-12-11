@@ -711,7 +711,8 @@ impl Db {
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "UPDATE phrases SET name=?1, abbreviation=?2, content_type=?3, body_json=?4, \
-             triggers_json=?5, sensitive=?6, app_scope=?7, case_mode=?8, updated_at=?9, tags=?10 WHERE id=?11",
+             triggers_json=?5, sensitive=?6, app_scope=?7, case_mode=?8, updated_at=?9, tags=?10, \
+             folder_id=?12 WHERE id=?11",
             params![
                 phrase.name,
                 phrase.abbreviation,
@@ -724,6 +725,7 @@ impl Db {
                 now_iso(),
                 tags_json,
                 phrase.id,
+                phrase.folder_id,
             ],
         )
         .map_err(db_err)?;
@@ -1945,6 +1947,19 @@ mod tests {
             tombstone.updated_at > after_move,
             "soft_delete_phrase must bump updated_at"
         );
+    }
+
+    #[test]
+    fn update_phrase_persists_a_folder_move() {
+        // The editor moves a phrase by sending a new folder_id; the UPDATE used to omit
+        // the column, so the UI showed the move and the row silently kept the old folder.
+        let db = db();
+        let f1 = new_folder(&db, "Inbox");
+        let f2 = new_folder(&db, "Work");
+        let mut p = new_phrase(&db, &f1.id, "A", vec![Segment::Text { text: "x".into() }]);
+        p.folder_id = f2.id.clone();
+        db.update_phrase(&p).unwrap();
+        assert_eq!(db.get_phrase(&p.id).unwrap().unwrap().folder_id, f2.id);
     }
 
     #[test]

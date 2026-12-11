@@ -124,6 +124,12 @@
   // Fuzzy subsequence ranking (abbreviation hits float to the top, then score,
   // then usage count once stats exist). Empty query → full list, server order.
   const filtered = $derived(q.trim() ? rankPhrases(q, phrases, 50) : phrases);
+  // A new query re-ranks the list: the highlight goes back to the top hit, so
+  // Enter never acts on a stale (possibly out-of-range) row.
+  $effect(() => {
+    void q;
+    selected = 0;
+  });
 
   // Live diff preview for the currently-selected spellcheck candidate. Recomputes on
   // navigation (offerSelected) so the preview tracks the highlighted row.
@@ -545,7 +551,15 @@
           // Fresh data arrives via the library-changed event below.
           void reset();
         } else {
-          mode = "search"; // reset mode when hidden
+          // Reset only once the window is actually hidden. A plain focus loss
+          // (clicking another app) must not drop a pending AI result or a
+          // half-filled form: the popup is still on screen.
+          void win.isVisible().then((visible) => {
+            if (!visible) {
+              mode = "search";
+              error = null; // a stale message must not greet the next summon
+            }
+          });
         }
       });
       // The library mutated anywhere (main window, sync merge, import): refresh the
@@ -662,8 +676,9 @@
           bind:params={aiParams}
           {busy}
           onrun={(p) => {
+            // Keep aiArgAction set: this view stays up (busy) until the first
+            // streamed chunk swaps in the result, instead of flashing the search list.
             const a = aiArgAction;
-            aiArgAction = null;
             if (a) {
               const clean = Object.fromEntries(
                 Object.entries(p).filter(([, v]) => v.trim() !== ""),

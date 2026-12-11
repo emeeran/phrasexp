@@ -36,6 +36,9 @@
       if (canRun) onrun(params);
     } else if (e.key === "Escape") {
       e.preventDefault();
+      // Stop here: onback() switches to the action list, and the window-level
+      // handler would then see the same Esc in that mode and hide the popup.
+      e.stopPropagation();
       onback();
     } else if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) {
       // Move to the next token's input (Tab falls through natively on the last row).

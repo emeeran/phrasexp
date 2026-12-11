@@ -30,12 +30,15 @@ pub enum TriggerType {
 
 /// Sort order for the phrase list.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum SortKey {
     #[default]
     Name,
     Updated,
     Created,
+    /// Wire name is `most_used` (what the frontend sends); `mostused` was the
+    /// accidental lowercase spelling and is still accepted.
+    #[serde(alias = "mostused")]
     MostUsed,
 }
 
@@ -1141,6 +1144,18 @@ mod ai_action_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sort_key_wire_names_match_the_frontend() {
+        // types.ts sends "most_used"; the old lowercase rename only accepted
+        // "mostused", so the Most-used sort failed to deserialize.
+        let parse = |wire: &str| serde_json::from_str::<SortKey>(&format!("\"{wire}\"")).unwrap();
+        assert_eq!(parse("most_used"), SortKey::MostUsed);
+        assert_eq!(parse("mostused"), SortKey::MostUsed);
+        assert_eq!(parse("name"), SortKey::Name);
+        assert_eq!(parse("updated"), SortKey::Updated);
+        assert_eq!(parse("created"), SortKey::Created);
+    }
 
     #[test]
     fn untrusted_macro_detection_covers_shell_file_env() {

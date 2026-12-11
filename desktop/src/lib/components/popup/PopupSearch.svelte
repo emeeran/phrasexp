@@ -22,6 +22,13 @@
     inputEl?.focus();
     inputEl?.select();
   }
+
+  // Keep the keyboard-highlighted row in view.
+  let listEl: HTMLDivElement | undefined = $state();
+  $effect(() => {
+    void selected;
+    listEl?.querySelector(".item.on")?.scrollIntoView({ block: "nearest" });
+  });
 </script>
 
 <div class="head row between" data-tauri-drag-region>
@@ -34,7 +41,7 @@
   placeholder="Search phrases…  (↑↓ navigate · Enter types · Esc dismisses)"
   aria-label="Search phrases"
 />
-<div class="list scroll">
+<div class="list scroll" bind:this={listEl}>
   {#each filtered as p, i (p.id)}
     <button
       class="item"

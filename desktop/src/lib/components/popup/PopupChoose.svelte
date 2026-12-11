@@ -11,13 +11,20 @@
     selected?: number;
     onpick: (p: PhraseSummary) => void;
   } = $props();
+
+  // Keep the keyboard-highlighted row in view.
+  let listEl: HTMLDivElement | undefined = $state();
+  $effect(() => {
+    void selected;
+    listEl?.querySelector(".item.on")?.scrollIntoView({ block: "nearest" });
+  });
 </script>
 
 <div class="head row between" data-tauri-drag-region>
   <span class="caption" data-tauri-drag-region>Multiple phrases match — pick one</span>
   <span class="caption count">{candidates.length}</span>
 </div>
-<div class="list scroll">
+<div class="list scroll" bind:this={listEl}>
   {#each candidates as p, i (p.id)}
     <button
       class="item"

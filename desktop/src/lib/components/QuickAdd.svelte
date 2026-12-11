@@ -73,7 +73,7 @@
   <input
     bind:this={expEl}
     bind:value={expansion}
-    placeholder="emeeranjp@gmail.com"
+    placeholder="you@example.com"
     onkeydown={(e) => {
       if (e.key === "Enter") add();
     }}
