@@ -630,6 +630,14 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                             correction_undone = false;
                             // Inject (erase corrected + retype original) off-thread with echo suppression.
                             inject_with_suppression(&app_h, &inj_flag, &le, move |inj| {
+                                // The listener only observes keys, so the Left press that
+                                // triggered this also reached the app and moved the caret
+                                // one left: step back over it, or the erase starts one
+                                // character early and eats the space before the word.
+                                crate::triggers::inject::log_if_err(
+                                    inj.move_right(1),
+                                    "undo correction caret",
+                                );
                                 crate::triggers::inject::log_if_err(
                                     inj.backspace(erase_count),
                                     "undo correction erase",

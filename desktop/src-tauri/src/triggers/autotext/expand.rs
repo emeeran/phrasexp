@@ -187,7 +187,13 @@ pub(super) fn maybe_expand(
     // AI macros make blocking network calls (1-3s). Erase the abbreviation now
     // and expand + inject in a background thread so the listener isn't blocked.
     if has_slow_macro(&phrase) {
-        erase_suppressed(inj, inj_flag, abbr.chars().count());
+        // The erase runs on the worker too: from the listener thread its echoes would
+        // only be processed after the flag was cleared, and count as user keystrokes.
+        let n = abbr.chars().count();
+        inj_flag.store(true, Ordering::SeqCst);
+        if let Ok(mut t) = last_echo.lock() {
+            *t = None;
+        }
         buffer.clear();
 
         let state = app.state::<crate::AppState>();
@@ -201,6 +207,11 @@ pub(super) fn maybe_expand(
         let flag = inj_flag.clone();
         let le = last_echo.clone();
         std::thread::spawn(move || {
+            {
+                let _clear = ClearOnDrop(flag.clone());
+                crate::triggers::inject::log_if_err(inj_arc.backspace(n), "erase abbreviation");
+                quiet_clear(&flag, &le);
+            }
             match tauri::async_runtime::block_on(db_arc.expand_chunks_with_clip(
                 &phrase_owned,
                 &HashMap::new(),
