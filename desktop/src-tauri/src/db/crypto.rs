@@ -84,8 +84,18 @@ impl Crypto {
         match store.get() {
             Ok(Some(b64)) => match B64.decode(b64.as_bytes()) {
                 Ok(bytes) if bytes.len() == KEY_LEN => Some(Zeroizing::new(bytes)),
-                // Wrong shape / corrupt → treat as no key; fall through to generate.
-                _ => Self::generate(store),
+                // Wrong shape / corrupt → REFUSE: run with encryption unavailable and
+                // leave the stored value untouched. Generating a fresh key here would
+                // overwrite the keychain entry and make every existing encrypted row
+                // (sensitive phrases, clipboard history, the AI key) permanently
+                // unreadable, with no warning and no chance of recovery.
+                _ => {
+                    crate::log_error(
+                        "the encryption key in the OS keychain is corrupt — \
+                         encryption is disabled and the stored key was left untouched",
+                    );
+                    None
+                }
             },
             Ok(None) => Self::generate(store),
             Err(()) => None, // store unavailable → can't key
@@ -302,12 +312,14 @@ mod tests {
     }
 
     #[test]
-    fn init_rejects_corrupt_key_and_regenerates() {
-        // A persisted value of the wrong length must not be used as the DEK.
+    fn init_refuses_corrupt_key_without_overwriting_it() {
+        // A persisted value of the wrong length must not be used as the DEK — and must
+        // not be replaced either: a regenerated key would orphan every encrypted row.
         let store = MockStore::new();
-        store.inner.lock().unwrap().replace(B64.encode(b"tooshort"));
+        let corrupt = B64.encode(b"tooshort");
+        store.inner.lock().unwrap().replace(corrupt.clone());
         let c = Crypto::init(&store);
-        assert!(c.is_available()); // regenerated + persisted
-        assert!(c.encrypt(b"x").is_some());
+        assert!(!c.is_available());
+        assert_eq!(store.inner.lock().unwrap().clone(), Some(corrupt));
     }
 }

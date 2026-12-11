@@ -162,6 +162,7 @@ The app remembers the last page you visited.
 |---|---|
 | `phrasexp.db` | Folders, phrases, triggers, settings, clipboard history, version snapshots, learned spellcheck pairs, counters, and AI actions. |
 | `images/` | PNG images pasted into phrase bodies. |
+| `phrasexp.log` | Error log: failed injections, sync, keychain, migration and index problems. Never contains typed text. Rotates to `phrasexp.log.old` at 512 KB. Check here first when something silently stops working. |
 | `phrasexp.portable` | Optional marker file: when placed next to the executable, the database and images live in that folder instead. |
 | `phrasexp-library.json` | Optional sync snapshot, created in the sync folder you configure. |
 

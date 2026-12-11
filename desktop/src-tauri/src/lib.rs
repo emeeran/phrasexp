@@ -113,6 +113,29 @@ pub(crate) fn debug_log(msg: &str) {
     }
 }
 
+/// Where `log_error` appends (set once at startup, next to the database).
+static ERROR_LOG: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+const ERROR_LOG_MAX_BYTES: u64 = 512 * 1024;
+
+/// Record a real failure: stderr plus a persistent `phrasexp.log` in the data directory.
+/// The app lives hidden in the tray with stderr discarded, so without the file an
+/// injection, keychain, sync or index failure leaves no trace anywhere. Failures only —
+/// never typed text (that is `debug_log`, which stays stderr-only and opt-in).
+pub(crate) fn log_error(msg: &str) {
+    eprintln!("[phrasexp] {msg}");
+    let Some(path) = ERROR_LOG.get() else {
+        return;
+    };
+    // One generation of rotation keeps the file bounded.
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > ERROR_LOG_MAX_BYTES) {
+        let _ = std::fs::rename(path, path.with_extension("log.old"));
+    }
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{} {msg}", chrono::Utc::now().to_rfc3339());
+    }
+}
+
 /// Whether `PHRASEXP_DEBUG=1` — lets hot-path call sites (per keystroke) skip
 /// building debug strings that `debug_log` would only discard.
 pub(crate) fn debug_enabled() -> bool {
@@ -232,6 +255,10 @@ fn start_selection_ai(app: &tauri::AppHandle) {
             }
         }
         if let Err(e) = injector.copy_selection() {
+            // The clipboard was cleared above — give the user's content back.
+            if let Some(prev) = old {
+                let _ = clip.set_text(&prev);
+            }
             let _ = app_h.emit("phrase-error", format!("{e}"));
             return;
         }
@@ -616,6 +643,7 @@ pub fn run() {
             }
             // Portable mode: DB lives next to the executable if a
             // `phrasexp.portable` marker is present; otherwise the OS app-data dir.
+            let _ = ERROR_LOG.set(data_dir(app.handle()).join("phrasexp.log"));
             let db_path = data_dir(app.handle()).join("phrasexp.db");
             let db = Arc::new(db::Db::open(db_path.to_str().expect("valid db path"))?);
 
@@ -626,7 +654,7 @@ pub fn run() {
             let crypto = match db::crypto::KeyringStore::new() {
                 Ok(store) => db::Crypto::init(&store),
                 Err(e) => {
-                    eprintln!("[phrasexp] keychain unavailable — encryption disabled: {e}");
+                    crate::log_error(&format!("keychain unavailable — encryption disabled: {e}"));
                     db::Crypto::disabled()
                 }
             };
@@ -638,7 +666,7 @@ pub fn run() {
             // One-time, idempotent: envelope sensitive data that predates the feature.
             if settings.encrypt_at_rest && db.crypto_available() {
                 if let Err(e) = db.migrate_encrypt_at_rest() {
-                    eprintln!("[phrasexp] at-rest encryption migration failed: {e}");
+                    crate::log_error(&format!("at-rest encryption migration failed: {e}"));
                 }
             }
             // Start minimized to tray: hide the main window immediately. The tray icon is
@@ -904,6 +932,7 @@ pub fn run() {
             commands::crypto_status,
             commands::apply_correction,
             commands::delete_offer_word,
+            commands::ai_dismiss,
             commands::spellcheck_ignore_word,
             commands::focus_popup,
             commands::resize_popup,

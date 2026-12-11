@@ -47,15 +47,23 @@ pub fn listen(callback: SharedCallback) -> bool {
     crate::debug_log(&format!("evdev: {} device(s) opened", devices.len()));
     let supervisor = std::thread::spawn(move || {
         let mut opened: HashSet<String> = HashSet::new();
-        let mut handles = Vec::new();
+        let mut handles: Vec<(String, std::thread::JoinHandle<()>)> = Vec::new();
         for (node, file) in devices {
             opened.insert(node.clone());
-            handles.push(spawn_reader(node, file, Arc::clone(&callback)));
+            handles.push((node.clone(), spawn_reader(node, file, Arc::clone(&callback))));
         }
         loop {
             std::thread::sleep(std::time::Duration::from_millis(RESCAN_INTERVAL_MS));
             // Drop readers whose device disappeared (Ok(0) / error end).
-            handles.retain(|h| !h.is_finished());
+            // Forget their nodes too, so a device that comes back under the same name
+            // (suspend/resume, replug) is reopened instead of skipped forever.
+            handles.retain(|(node, h)| {
+                let alive = !h.is_finished();
+                if !alive {
+                    opened.remove(node);
+                }
+                alive
+            });
             // Open any newly-appeared devices (hotplug, resume renumbering).
             if let Some(devs) = open_devices() {
                 for (node, file) in devs {
@@ -64,7 +72,7 @@ pub fn listen(callback: SharedCallback) -> bool {
                     }
                     crate::debug_log(&format!("evdev: hotplug — opened {node}"));
                     opened.insert(node.clone());
-                    handles.push(spawn_reader(node, file, Arc::clone(&callback)));
+                    handles.push((node.clone(), spawn_reader(node, file, Arc::clone(&callback))));
                 }
             }
             // Every reader died (device swap): reopen from scratch; if nothing is
@@ -76,7 +84,10 @@ pub fn listen(callback: SharedCallback) -> bool {
                         opened.clear();
                         for (node, file) in devs {
                             opened.insert(node.clone());
-                            handles.push(spawn_reader(node, file, Arc::clone(&callback)));
+                            handles.push((
+                                node.clone(),
+                                spawn_reader(node, file, Arc::clone(&callback)),
+                            ));
                         }
                     }
                     _ => return false,
@@ -117,7 +128,7 @@ fn spawn_reader(
                         let val = i32::from_ne_bytes([ev[20], ev[21], ev[22], ev[23]]);
                         // into_inner: a poisoned lock must not kill the listener.
                         let mut cb = callback.lock().unwrap_or_else(|e| e.into_inner());
-                        cb(Event {
+                        let event = Event {
                             time: SystemTime::now(),
                             name: debug.then(|| {
                                 if val == 2 {
@@ -127,7 +138,15 @@ fn spawn_reader(
                                 }
                             }),
                             event_type,
-                        });
+                        };
+                        // A panic in the key handler must cost one keystroke, not this
+                        // device's reader for the rest of the session (expansion and
+                        // spellcheck would die silently while the status says "live").
+                        let handled =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cb(event)));
+                        if handled.is_err() {
+                            crate::log_error("key handler panicked on an event; listener kept alive");
+                        }
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,

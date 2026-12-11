@@ -23,7 +23,7 @@ pub fn start(
         let mut clip = match arboard::Clipboard::new() {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("[phrasexp] clipboard init error: {e}");
+                crate::log_error(&format!("clipboard init error: {e}"));
                 return;
             }
         };

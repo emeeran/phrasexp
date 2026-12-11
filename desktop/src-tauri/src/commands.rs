@@ -56,8 +56,16 @@ pub fn delete_folder(folder_id: String, state: State<'_, AppState>) -> Result<()
 /// hotkeys when an AppHandle is available, and optionally kick off an
 /// export-on-change sync. Every command that creates/deletes/edits library
 /// content ends with the relevant subset of these.
+/// Rebuild the abbreviation index; a failure leaves a stale index (phrases silently stop
+/// or keep triggering after a "successful" save), so it must at least be recorded.
+fn rebuild_index_logged(state: &State<'_, AppState>) {
+    if let Err(e) = crate::triggers::rebuild_index(&state.db, &state.abbrev_index) {
+        crate::log_error(&format!("abbreviation index rebuild failed: {e}"));
+    }
+}
+
 fn after_library_change(state: &State<'_, AppState>, app: Option<&tauri::AppHandle>, sync: bool) {
-    let _ = crate::triggers::rebuild_index(&state.db, &state.abbrev_index);
+    rebuild_index_logged(state);
     state.refresh_app_poll_needed();
     // Tell every webview (popup included) the library mutated, so cached lists can
     // refresh on event instead of re-fetching on every focus gain.
@@ -235,18 +243,25 @@ pub fn save_image(app: tauri::AppHandle, data_url: String) -> Result<String, Api
 #[tauri::command]
 pub fn read_image(app: tauri::AppHandle, path: String) -> Result<String, ApiError> {
     let dir = crate::data_dir(&app).join("images");
-    let p = std::path::Path::new(&path);
-    if !p.starts_with(&dir) || p.extension().is_none_or(|e| !e.eq_ignore_ascii_case("png")) {
-        return Err(ApiError::from(DomainError::Validation(
-            "not an app-stored image".into(),
-        )));
-    }
-    let bytes = std::fs::read(p)
+    let bytes = std::fs::read(stored_image_path(&dir, &path)?)
         .map_err(|e| ApiError::from(DomainError::Validation(format!("image read: {e}"))))?;
     Ok(format!(
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
     ))
+}
+
+/// Resolve `path` to a PNG inside `dir`, or refuse. Both sides are canonicalized, so
+/// `images/../../secret.png` and symlinks pointing out of the directory are rejected —
+/// a lexical `starts_with` on the raw path accepted both.
+fn stored_image_path(dir: &std::path::Path, path: &str) -> Result<std::path::PathBuf, ApiError> {
+    let refuse = || ApiError::from(DomainError::Validation("not an app-stored image".into()));
+    let real = std::fs::canonicalize(path).map_err(|_| refuse())?;
+    let dir = std::fs::canonicalize(dir).map_err(|_| refuse())?;
+    if !real.starts_with(&dir) || real.extension().is_none_or(|e| !e.eq_ignore_ascii_case("png")) {
+        return Err(refuse());
+    }
+    Ok(real)
 }
 
 // -- Execution ------------------------------------------------------------- //
@@ -566,11 +581,15 @@ pub async fn ai_decide(
     match decision.as_str() {
         "replace" | "insert" => {
             let _ = state.ai_result.lock().map(|mut g| *g = None);
-            if decision == "insert" {
-                state.injector.move_right(1)?;
-            }
-            state.injector.paste_text(&chosen)?;
+            // Restore the user's clipboard on every outcome, not just success.
+            let pasted = (|| {
+                if decision == "insert" {
+                    state.injector.move_right(1)?;
+                }
+                state.injector.paste_text(&chosen)
+            })();
             restore_clipboard(pending.old_clipboard);
+            pasted?;
             Ok(chosen)
         }
         "copy" => {
@@ -788,6 +807,18 @@ pub fn ai_cancel(state: State<'_, AppState>) {
         .store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// The selection-AI popup was dismissed before an action ran: drop the captured
+/// selection and give the user's prior clipboard back. Without this the capture stayed
+/// parked in memory and the clipboard kept the selection copy instead of what the user
+/// had copied. No-op when nothing is pending (an action already consumed the capture).
+#[tauri::command]
+pub fn ai_dismiss(state: State<'_, AppState>) {
+    let ctx = state.ai_selection.lock().ok().and_then(|mut g| g.take());
+    if let Some(ctx) = ctx {
+        restore_clipboard(ctx.old_clipboard);
+    }
+}
+
 /// Put `clip_text` back on the clipboard (no-op on None) — used to hand back the
 /// user's prior clipboard after the selection-AI flow is done with it.
 fn restore_clipboard(clip_text: Option<String>) {
@@ -814,7 +845,7 @@ pub struct SyncStatus {
 #[tauri::command]
 pub fn sync_now(state: State<'_, AppState>) -> Result<crate::sync::SyncReport, ApiError> {
     let report = crate::sync::sync_now(&state.db)?;
-    let _ = crate::triggers::rebuild_index(&state.db, &state.abbrev_index);
+    rebuild_index_logged(&state);
     state.refresh_app_poll_needed();
     Ok(report)
 }
@@ -2013,12 +2044,12 @@ pub fn grab_keyboard(app: tauri::AppHandle) {
         })
         .unwrap_or(false);
         if ok {
-            eprintln!("[phrasexp] keyboard grab succeeded on attempt {attempt}");
+            crate::debug_log(&format!("keyboard grab succeeded on attempt {attempt}"));
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
-    eprintln!("[phrasexp] keyboard grab FAILED after retries (window not viewable?)");
+    crate::debug_log("keyboard grab FAILED after retries (window not viewable?)");
 }
 
 /// Release the keyboard grab taken by `grab_keyboard`. Called on every offer dismiss path
@@ -2156,10 +2187,19 @@ pub fn set_settings(
     // If the at-rest encryption toggle changed, re-migrate the library in one pass so
     // there's no mixed plaintext/cipher state. No-op when the keychain is unavailable.
     if prev_encrypt_at_rest != Some(saved.encrypt_at_rest) && state.db.crypto_available() {
-        if saved.encrypt_at_rest {
-            let _ = state.db.migrate_encrypt_at_rest();
+        let migrated = if saved.encrypt_at_rest {
+            state.db.migrate_encrypt_at_rest()
         } else {
-            let _ = state.db.decrypt_at_rest();
+            state.db.decrypt_at_rest()
+        };
+        // A half-applied migration leaves a mixed plaintext/cipher library — never
+        // swallow it behind the "saved" toast.
+        if let Err(e) = migrated {
+            use tauri::Emitter;
+            let what = if saved.encrypt_at_rest { "encrypt" } else { "decrypt" };
+            let msg = format!("could not {what} the library at rest: {e}");
+            crate::log_error(&msg);
+            let _ = app.emit("phrase-error", msg);
         }
     }
 
@@ -2213,6 +2253,24 @@ fn apply_update(existing: Phrase, u: PhraseUpdate) -> DomainResult<Phrase> {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn stored_image_path_rejects_escapes() {
+        let base = std::env::temp_dir().join(format!("phrasexp-img-{}", Uuid::new_v4()));
+        let images = base.join("images");
+        std::fs::create_dir_all(&images).unwrap();
+        std::fs::write(images.join("ok.png"), b"x").unwrap();
+        std::fs::write(base.join("secret.png"), b"x").unwrap();
+        std::fs::write(images.join("note.txt"), b"x").unwrap();
+        let ok = images.join("ok.png");
+        assert!(stored_image_path(&images, ok.to_str().unwrap()).is_ok());
+        // `..` escape that a lexical prefix check accepted.
+        let escape = images.join("..").join("secret.png");
+        assert!(stored_image_path(&images, escape.to_str().unwrap()).is_err());
+        assert!(stored_image_path(&images, images.join("note.txt").to_str().unwrap()).is_err());
+        assert!(stored_image_path(&images, images.join("missing.png").to_str().unwrap()).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn set_settings_preserves_dedicated_sync_config() {

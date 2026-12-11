@@ -300,14 +300,19 @@ fn paste_with_clipboard(
     let mut clip = arboard::Clipboard::new()
         .map_err(|e| DomainError::Validation(format!("clipboard: {e}")))?;
     let saved = clip.get_text().ok().filter(|s| !s.is_empty());
-    set(&mut clip).map_err(|e| DomainError::Validation(format!("clipboard set: {e}")))?;
-    paste()?;
-    // Let the target app read the clipboard, then restore the user's prior clipboard.
-    std::thread::sleep(std::time::Duration::from_millis(CLIPBOARD_PASTE_SETTLE_MS));
+    // From here the clipboard may hold our content, so the restore must run on every
+    // outcome — a failed set or paste used to leave the phrase on the user's clipboard.
+    let result = set(&mut clip)
+        .map_err(|e| DomainError::Validation(format!("clipboard set: {e}")))
+        .and_then(|()| paste());
+    if result.is_ok() {
+        // Let the target app read the clipboard before the restore.
+        std::thread::sleep(std::time::Duration::from_millis(CLIPBOARD_PASTE_SETTLE_MS));
+    }
     if let Some(prev) = saved {
         let _ = clip.set_text(&prev);
     }
-    Ok(())
+    result
 }
 
 /// Decode a PNG file into RGBA8 pixels for the clipboard (`arboard::set_image`).
@@ -379,8 +384,7 @@ pub fn last_delivery() -> Option<(ContentType, Vec<crate::domain::models::OutChu
 /// `let _ =` is what made the "nothing happened" class of bug undiagnosable.
 pub fn log_if_err(r: DomainResult<()>, step: &str) {
     if let Err(e) = r {
-        eprintln!("[phrasexp] inject {step} failed: {e}");
-        crate::debug_log(&format!("inject {step} failed: {e}"));
+        crate::log_error(&format!("inject {step} failed: {e}"));
     }
 }
 
@@ -441,7 +445,7 @@ pub fn deliver_chunks(
         // in its place — the headline "nothing happened" failure. Unconditional
         // stderr (like the other real-failure sites) plus the debug facility; the
         // expansion caller still gets the Err for its own surface.
-        eprintln!("[phrasexp] injection failed — abbreviation erased, nothing typed: {e}");
+        crate::log_error(&format!("injection failed — abbreviation erased, nothing typed: {e}"));
         crate::debug_log(&format!("deliver_chunks failed: {e}"));
     }
     result

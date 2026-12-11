@@ -28,10 +28,20 @@ fn has_inputform(p: &Phrase) -> bool {
     has_macro(p, |m| matches!(m, Macro::InputForm { .. }))
 }
 
-/// Does the phrase contain an AI macro (which needs a blocking network call)?
-fn has_ai(p: &Phrase) -> bool {
+/// Can expanding this phrase block for a noticeable time? AI and citation macros make
+/// network calls, a shell macro runs a process (up to its timeout), and a nested phrase
+/// can contain any of those. Such phrases expand on a worker thread: on the listener
+/// thread they would freeze every keystroke, hotkey and correction until they returned.
+fn has_slow_macro(p: &Phrase) -> bool {
     has_macro(p, |m| {
-        matches!(m, Macro::Ai { .. } | Macro::AiAction { .. })
+        matches!(
+            m,
+            Macro::Ai { .. }
+                | Macro::AiAction { .. }
+                | Macro::Cite { .. }
+                | Macro::Shell { .. }
+                | Macro::Nested { .. }
+        )
     })
 }
 
@@ -176,7 +186,7 @@ pub(super) fn maybe_expand(
 
     // AI macros make blocking network calls (1-3s). Erase the abbreviation now
     // and expand + inject in a background thread so the listener isn't blocked.
-    if has_ai(&phrase) {
+    if has_slow_macro(&phrase) {
         erase_suppressed(inj, inj_flag, abbr.chars().count());
         buffer.clear();
 
@@ -188,6 +198,8 @@ pub(super) fn maybe_expand(
         let case_adapt_on = case_adapt_flag.load(Ordering::Relaxed);
         let case_mode = phrase_owned.case_mode;
         let abbr_owned = abbr.clone();
+        let flag = inj_flag.clone();
+        let le = last_echo.clone();
         std::thread::spawn(move || {
             match tauri::async_runtime::block_on(db_arc.expand_chunks_with_clip(
                 &phrase_owned,
@@ -197,16 +209,28 @@ pub(super) fn maybe_expand(
                 Ok(chunks) => {
                     let chunks =
                         apply_case_mode_chunks(chunks, &abbr_owned, case_mode, case_adapt_on);
-                    let _ = crate::triggers::inject::deliver_chunks(
-                        &*inj_arc,
-                        phrase_owned.content_type,
-                        &chunks,
+                    // Suppress echoes for the delivery only (not the slow expansion above,
+                    // or the user's typing would be swallowed while it runs): typed output
+                    // must not re-enter the buffer and trigger corrections or expansions.
+                    flag.store(true, Ordering::SeqCst);
+                    let _clear = ClearOnDrop(flag.clone());
+                    if let Ok(mut t) = le.lock() {
+                        *t = None;
+                    }
+                    crate::triggers::inject::log_if_err(
+                        crate::triggers::inject::deliver_chunks(
+                            &*inj_arc,
+                            phrase_owned.content_type,
+                            &chunks,
+                        ),
+                        "deliver",
                     );
                     // Usage stats (1.4): count the expansion once it's delivered.
                     let _ = db_arc.record_usage(&phrase_owned.id);
+                    quiet_clear(&flag, &le);
                 }
                 Err(e) => {
-                    eprintln!("[phrasexp] AI expansion error: {e}");
+                    crate::log_error(&format!("AI expansion error: {e}"));
                     let _ = app_clone.emit("phrase-error", format!("{e}"));
                 }
             }
@@ -222,7 +246,7 @@ pub(super) fn maybe_expand(
     )) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("[phrasexp] expansion error: {e}");
+            crate::log_error(&format!("expansion error: {e}"));
             let _ = app.emit("phrase-error", format!("{e}"));
             erase_suppressed(inj, inj_flag, abbr.chars().count());
             buffer.clear();
@@ -254,6 +278,7 @@ pub(super) fn maybe_expand(
     let flag = inj_flag.clone();
     let le = last_echo.clone();
     std::thread::spawn(move || {
+        let _clear = ClearOnDrop(flag.clone());
         crate::triggers::inject::log_if_err(inj_arc.backspace(n), "erase abbreviation");
         crate::triggers::inject::log_if_err(
             crate::triggers::inject::deliver_chunks(&*inj_arc, content_type, &chunks),
@@ -326,7 +351,7 @@ pub(super) fn fire_delayed(
     }
 
     // AI phrases: erase + expand off-thread, then re-type the delimiter.
-    if has_ai(&phrase) {
+    if has_slow_macro(&phrase) {
         let db_arc = state.db.clone();
         let phrase_owned = phrase.clone();
         let app_clone = app.clone();
@@ -338,6 +363,7 @@ pub(super) fn fire_delayed(
         let le = last_echo.clone();
         buffer.clear();
         std::thread::spawn(move || {
+            let _clear = ClearOnDrop(flag.clone());
             crate::triggers::inject::log_if_err(inj_arc.backspace(erase), "erase abbreviation");
             match tauri::async_runtime::block_on(db_arc.expand_chunks_with_clip(
                 &phrase_owned,
@@ -356,7 +382,7 @@ pub(super) fn fire_delayed(
                     let _ = db_arc.record_usage(&phrase_owned.id);
                 }
                 Err(e) => {
-                    eprintln!("[phrasexp] AI expansion error: {e}");
+                    crate::log_error(&format!("AI expansion error: {e}"));
                     let _ = app_clone.emit("phrase-error", format!("{e}"));
                     retype_delimiter(&inj_arc, delim);
                 }
@@ -375,7 +401,7 @@ pub(super) fn fire_delayed(
     )) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("[phrasexp] expansion error: {e}");
+            crate::log_error(&format!("expansion error: {e}"));
             let _ = app.emit("phrase-error", format!("{e}"));
             buffer.clear();
             inj_flag.store(false, Ordering::SeqCst);
@@ -393,6 +419,7 @@ pub(super) fn fire_delayed(
     let db_arc = state.db.clone();
     let inj_sync = state.injector.clone();
     std::thread::spawn(move || {
+        let _clear = ClearOnDrop(flag.clone());
         crate::triggers::inject::log_if_err(inj_sync.backspace(erase), "erase abbreviation");
         crate::triggers::inject::log_if_err(
             crate::triggers::inject::deliver_chunks(&*inj_sync, content_type, &chunks),
@@ -431,6 +458,17 @@ fn retype_delimiter(inj: &Arc<dyn Injector>, delim: Option<char>) {
 /// Phase 1 waits (bounded 500 ms) for the first echo; phase 2 waits out the
 /// 60 ms quiet gap after the last one. No echo at all → immediate release
 /// after the phase-1 deadline, same as the old polling loop.
+/// Clears the echo-suppression flag when dropped. Every injection worker holds one,
+/// so a panic mid-injection (which skips `quiet_clear`) can't leave the flag stuck on —
+/// that would silently kill expansion, spellcheck and hotkeys until restart.
+pub(super) struct ClearOnDrop(pub Arc<AtomicBool>);
+
+impl Drop for ClearOnDrop {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 pub(super) fn quiet_clear(
     flag: &Arc<AtomicBool>,
     last_echo: &Arc<Mutex<Option<std::time::Instant>>>,
@@ -450,10 +488,16 @@ pub(super) fn quiet_clear(
             .unwrap_or_else(|e| e.into_inner());
         guard = g;
     }
-    // Phase 2 — wait out the quiet gap after the last echo.
+    // Phase 2 — wait out the quiet gap after the last echo. Capped: while the flag is
+    // set the listener counts the user's own keystrokes as echoes too, so fast typing
+    // would otherwise keep suppression (and swallowed keys) alive indefinitely.
+    let phase2_deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
     loop {
         let elapsed_since_echo = guard.map(|t| t.elapsed()).unwrap_or_default();
-        if guard.is_none() || elapsed_since_echo >= quiet_gap {
+        if guard.is_none()
+            || elapsed_since_echo >= quiet_gap
+            || std::time::Instant::now() >= phase2_deadline
+        {
             break;
         }
         let (g, _t) = crate::triggers::inject::ECHO_CV

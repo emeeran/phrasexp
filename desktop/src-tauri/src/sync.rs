@@ -37,10 +37,56 @@ pub struct SyncReport {
 /// propagate; they are ordinary phrases to every reader.
 #[derive(Debug, Serialize, Deserialize)]
 struct SyncSnapshot {
+    // Every field defaults: a snapshot written by an older/other build that omits a
+    // key is still a valid (partial) snapshot, not a parse failure that stops sync.
+    #[serde(default)]
     device: String,
+    #[serde(default)]
     exported_at: String,
+    #[serde(default)]
     folders: Vec<Folder>,
+    #[serde(default)]
     phrases: Vec<Phrase>,
+}
+
+/// Last-writer-wins: is timestamp `a` strictly newer than `b`? Compared as instants —
+/// `to_rfc3339()` emits variable fractional precision, so comparing the strings could
+/// rank an older edit above a newer one. Unparseable stamps fall back to the string order.
+fn is_newer(a: &str, b: &str) -> bool {
+    match (
+        chrono::DateTime::parse_from_rfc3339(a),
+        chrono::DateTime::parse_from_rfc3339(b),
+    ) {
+        (Ok(a), Ok(b)) => a > b,
+        _ => a > b,
+    }
+}
+
+/// Order folders so every parent precedes its children (the schema enforces
+/// `parent_id REFERENCES folders(id)`; a child applied first aborted the whole sync).
+/// A folder whose parent is in neither `known` nor the list is re-rooted.
+fn parents_first(mut pending: Vec<Folder>, known: &[Folder]) -> Vec<Folder> {
+    let mut have: std::collections::HashSet<String> = known.iter().map(|f| f.id.clone()).collect();
+    let mut ordered = Vec::with_capacity(pending.len());
+    loop {
+        let (ready, rest): (Vec<Folder>, Vec<Folder>) = pending
+            .into_iter()
+            .partition(|f| f.parent_id.as_ref().is_none_or(|p| have.contains(p)));
+        pending = rest;
+        if ready.is_empty() {
+            break;
+        }
+        for f in ready {
+            have.insert(f.id.clone());
+            ordered.push(f);
+        }
+    }
+    // Orphans (missing parent, or a parent cycle): keep the folder, drop the link.
+    for mut f in pending {
+        f.parent_id = None;
+        ordered.push(f);
+    }
+    ordered
 }
 
 /// Header fields of the on-disk snapshot, for the status view. A missing or
@@ -91,7 +137,7 @@ fn merge_lww(remote: &[Phrase], local: &[Phrase]) -> (Vec<Phrase>, Vec<Phrase>, 
                 merged.push(r.clone());
             }
             Some(l) => {
-                if r.updated_at.as_str() > l.updated_at.as_str() {
+                if is_newer(&r.updated_at, &l.updated_at) {
                     if r.deleted_at.is_some() && l.deleted_at.is_none() {
                         report.deleted += 1;
                     } else if l.deleted_at.is_none() {
@@ -315,11 +361,14 @@ pub fn sync_now(db: &Db) -> DomainResult<SyncReport> {
     // a placeholder for any applied phrase whose folder is unknown to BOTH sides
     // (e.g. the remote device pruned the folder without tombstone support).
     let mut all_folders = local_folders.clone();
-    for f in &remote_folders {
-        if !folder_known(&all_folders, &f.id) {
-            db.upsert_synced_folder(f)?;
-            all_folders.push(f.clone());
-        }
+    let new_folders: Vec<Folder> = remote_folders
+        .iter()
+        .filter(|f| !folder_known(&all_folders, &f.id))
+        .cloned()
+        .collect();
+    for f in parents_first(new_folders, &all_folders) {
+        db.upsert_synced_folder(&f)?;
+        all_folders.push(f);
     }
     for p in &to_apply {
         if !folder_known(&all_folders, &p.folder_id) {
@@ -408,6 +457,51 @@ mod tests {
             updated_at: updated_at.into(),
             deleted_at: deleted.then(|| updated_at.into()),
         }
+    }
+
+    #[test]
+    fn lww_compares_instants_not_strings() {
+        // ".5Z" is later than "Z" (no fraction) in time, but sorts differently as text
+        // against ".000Z"-style stamps; offsets must be honoured too.
+        assert!(is_newer("2026-01-01T00:00:00.500Z", "2026-01-01T00:00:00Z"));
+        assert!(!is_newer("2026-01-01T00:00:00Z", "2026-01-01T00:00:00.500Z"));
+        assert!(is_newer("2026-01-01T00:00:01+00:00", "2026-01-01T00:00:00.999Z"));
+        assert!(!is_newer("2026-01-01T00:00:00Z", "2026-01-01T00:00:00+00:00"));
+    }
+
+    #[test]
+    fn folders_are_applied_parents_first() {
+        let f = |id: &str, parent: Option<&str>| Folder {
+            id: id.into(),
+            name: id.into(),
+            parent_id: parent.map(Into::into),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            enabled: true,
+        };
+        // Child listed before its parent, a grandchild, a child of an already-known
+        // folder, and an orphan whose parent exists nowhere.
+        let known = [f("known", None)];
+        let out = parents_first(
+            vec![
+                f("grandchild", Some("child")),
+                f("child", Some("root")),
+                f("root", None),
+                f("under-known", Some("known")),
+                f("orphan", Some("missing")),
+            ],
+            &known,
+        );
+        let pos = |id: &str| out.iter().position(|x| x.id == id).unwrap();
+        assert!(pos("root") < pos("child") && pos("child") < pos("grandchild"));
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[pos("under-known")].parent_id.as_deref(), Some("known"));
+        assert_eq!(out[pos("orphan")].parent_id, None); // re-rooted, not dropped
+    }
+
+    #[test]
+    fn snapshot_with_missing_keys_still_parses() {
+        let snap: SyncSnapshot = serde_json::from_str(r#"{"device":"d"}"#).unwrap();
+        assert!(snap.phrases.is_empty() && snap.folders.is_empty());
     }
 
     #[test]

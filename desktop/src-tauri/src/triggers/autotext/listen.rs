@@ -463,6 +463,11 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
         let mut meta = false;
         let mut last_correction: Option<(String, String)> = None; // (original, corrected)
         let mut correction_undone = false;
+        // Left-arrow undo is only valid as the very next key after a silent correction,
+        // and only briefly: later the caret is somewhere else and the undo's backspaces
+        // would eat unrelated text.
+        let mut undo_armed_at: Option<std::time::Instant> = None;
+        const UNDO_WINDOW: std::time::Duration = std::time::Duration::from_secs(10);
         // 1.4 delimiter mode: a matched delayed abbreviation parked until the next
         // key is (or isn't) a delimiter. Single-threaded listener — plain local.
         let mut pending: Option<PendingMatch> = None;
@@ -553,6 +558,11 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     if is_modifier(key) {
                         return;
                     }
+                    // Any key other than the undo key itself disarms the correction undo
+                    // (a correction made by THIS key re-arms it further down).
+                    if key != Key::LeftArrow {
+                        undo_armed_at = None;
+                    }
                     // Offer popup up? Route its nav keys via event. rdev observes keys globally
                     // regardless of focus, so this works even when X focus/grab don't deliver to
                     // the webview DOM. The keyboard grab (if active) keeps these keys from also
@@ -594,7 +604,8 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     // Tier 1D: undo the last spellcheck correction on the first Left arrow after it.
                     // (Backspace is left as normal editing.)
                     if key == Key::LeftArrow {
-                        if let Some((ref orig, ref corrected)) = last_correction {
+                        let fresh = undo_armed_at.take().is_some_and(|t| t.elapsed() < UNDO_WINDOW);
+                        if let Some((ref orig, ref corrected)) = last_correction.clone().filter(|_| fresh) {
                             let erase_count = corrected.chars().count() + 1;
                             let orig_owned = orig.clone();
                             // Learn: add to ignore list so it won't be corrected again.
@@ -797,6 +808,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                     // Store (original, corrected) for undo support.
                                     last_correction = Some((orig, corrected_word));
                                     correction_undone = false;
+                                    undo_armed_at = Some(std::time::Instant::now());
                                 } else if correction_undone {
                                     // User backspaced after a correction, then typed a new word.
                                     // If they re-typed the same misspelled word, learn to ignore it.
@@ -866,7 +878,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
         if !evdev_ok {
             let cb = shared;
             if let Err(e) = listen(move |e| (cb.lock().unwrap_or_else(|p| p.into_inner()))(e)) {
-                eprintln!("[phrasexp] rdev listen error: {e:?}");
+                crate::log_error(&format!("rdev listen error: {e:?}"));
             }
         }
         run.store(false, Ordering::Relaxed);
@@ -897,6 +909,7 @@ pub(crate) fn inject_with_suppression(
     let flag = inj_flag.clone();
     let le = last_echo.clone();
     std::thread::spawn(move || {
+        let _clear = super::expand::ClearOnDrop(flag.clone());
         inject(&*inj_arc);
         quiet_clear(&flag, &le);
     });

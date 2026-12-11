@@ -13,7 +13,7 @@ triggers, and OS-level input injection; a **Svelte 5** webview (`desktop/src/`) 
 ## Commands (desktop app)
 - Dev: `cd desktop && npm install && cargo tauri dev`
 - Build bundles: `cd desktop && cargo tauri build`
-- Tests: `cd desktop/src-tauri && cargo test` (208 unit tests)
+- Tests: `cd desktop/src-tauri && cargo test` (214 unit tests)
 - Frontend tests: `cd desktop && npm run test` (vitest — fuzzy search)
 - Lint: `cd desktop/src-tauri && cargo clippy -- -D warnings`
 - Frontend type-check: `cd desktop && npm run check`
