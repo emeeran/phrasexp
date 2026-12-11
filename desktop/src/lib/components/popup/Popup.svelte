@@ -189,7 +189,12 @@
 
   async function onChoose(ids: string[]) {
     // Batch fetch of just the candidates — no whole-library round trip.
-    candidates = await api.getPhrases(ids);
+    try {
+      candidates = await api.getPhrases(ids);
+    } catch (e) {
+      candidates = [];
+      error = errMsg(e);
+    }
     chooseSelected = 0;
     mode = "choose";
     await tick();
@@ -330,7 +335,10 @@
       await api.runAiAction(actionId, params);
     } catch (e) {
       // Rust re-showed the popup with the failure message; fall back to the list.
+      // A stream that failed partway must not leave "Generating…" or its partial text.
       error = errMsg(e);
+      streaming = false;
+      aiResult = "";
       mode = "search";
     } finally {
       busy = false;
@@ -481,6 +489,9 @@
       if (mode === "inputs" || mode === "choose") {
         mode = "search";
       } else {
+        // An AI action still running must be cancelled, not just hidden — otherwise
+        // the request keeps going and the popup pops back up with its result.
+        if (mode === "ai" && busy) void api.aiCancel();
         void api.releaseKeyboard();
         void win.hide();
       }
@@ -556,6 +567,9 @@
           // half-filled form: the popup is still on screen.
           void win.isVisible().then((visible) => {
             if (!visible) {
+              // Dismissed from the AI action list before running anything: hand the
+              // user's clipboard back (Rust drops the captured selection).
+              if ((mode === "ai" || mode === "aiarg") && !busy) void api.aiDismiss();
               mode = "search";
               error = null; // a stale message must not greet the next summon
             }

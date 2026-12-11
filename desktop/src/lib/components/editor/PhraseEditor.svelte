@@ -4,6 +4,7 @@
   import { bodyPreview, buildSavePayload } from "$lib/editor/phraseDraft";
   import TagInput from "$lib/components/TagInput.svelte";
   import { api, errMsg } from "$lib/invoke";
+  import { app } from "$lib/stores/app.svelte";
   import { fmtDateTime } from "$lib/dates";
   import { toast } from "$lib/stores/toast.svelte";
   import MacroPicker from "./MacroPicker.svelte";
@@ -62,6 +63,21 @@
 
   let error = $state<string | null>(null);
   let saving = $state(false);
+
+  // Unsaved-changes tracking: every editable field, compared with its mount-time
+  // value. Published on the app store so switching phrases can ask before discarding.
+  const fingerprint = () =>
+    JSON.stringify([
+      name, abbreviation, hotkey, isRegex, execute, appScope, tagsText,
+      contentType, editFolderId, sensitive, caseMode, segments,
+    ]);
+  const pristine = fingerprint();
+  $effect(() => {
+    app.editorDirty = fingerprint() !== pristine;
+    return () => {
+      app.editorDirty = false;
+    };
+  });
   /** path -> data URL, for previewing image segments in this editor session. */
   let previews: Record<string, string> = $state({});
   /** AI action presets — feed the picker and the aiaction segment's select. */

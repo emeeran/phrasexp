@@ -5,8 +5,22 @@
   import { hdrag } from "$lib/hdrag";
   import { foldersStore } from "$lib/stores/folders.svelte";
   import { phrasesStore } from "$lib/stores/phrases.svelte";
+  import { api } from "$lib/invoke";
+  import { toast } from "$lib/stores/toast.svelte";
+  import type { PhraseSummary } from "$lib/types";
   import PhraseEditor from "$lib/components/editor/PhraseEditor.svelte";
   import TestPanel from "./TestPanel.svelte";
+
+  // The nested-phrase picker must offer the whole library, not just the folder the
+  // list happens to be showing. Fetched once per editing session.
+  let allPhrases = $state<PhraseSummary[]>([]);
+  $effect(() => {
+    if (!app.editing) return;
+    api
+      .listPhrases(undefined, undefined, false, "name")
+      .then((all) => (allPhrases = all))
+      .catch(() => (allPhrases = phrasesStore.items));
+  });
 
   let width = $state(Number(localStorage.getItem("phrasexp-col3")) || 380);
   $effect(() => localStorage.setItem("phrasexp-col3", String(width)));
@@ -28,9 +42,16 @@
           folderId={app.editing.folderId}
           initialText={app.editing.initialText}
           folders={foldersStore.items}
-          phrases={phrasesStore.items}
-          onsaved={() => { app.editing = null; void phrasesStore.load(); }}
-          oncancel={() => (app.editing = null)}
+          phrases={allPhrases}
+          onsaved={(p) => {
+            app.editing = null;
+            toast(`Phrase “${p.name}” saved`, "ok");
+            void phrasesStore.load();
+            void foldersStore.load(); // a new phrase or a folder move changes the counts
+          }}
+          oncancel={() => {
+            if (app.confirmDiscard()) app.editing = null;
+          }}
         />
       {/key}
     {:else}

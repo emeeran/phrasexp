@@ -156,6 +156,7 @@ export const api = {
     invoke<string>("run_ai_action", { actionId, params: params ?? null }),
   /** Abort an in-flight streaming AI request (popup discard/cancel mid-stream). */
   aiCancel: () => invoke<void>("ai_cancel"),
+  aiDismiss: () => invoke<void>("ai_dismiss"),
   /** Resolve the result popup: replace | insert | copy | retry | discard | rerun.
    *  `text` overrides the pending result — sent when the user picked one option
    *  out of a multi-option response. For `rerun` it carries the target action id

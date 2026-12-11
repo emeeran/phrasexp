@@ -12,21 +12,27 @@ export const phrasesStore = $state({
   query: "",
   sort: "name" as SortKey,
   loading: false,
+  /** Bumped per load: a slow response for a folder the user already left is dropped. */
+  loadSeq: 0,
 
   async load() {
+    const seq = ++this.loadSeq;
     this.loading = true;
     try {
       // The query is NOT sent server-side: list loads the folder and the client-side
       // rankPhrases (recomputed per keystroke from `query`) does the matching — one
       // IPC per folder/sort change instead of one per keystroke typed.
-      this.items = await api.listPhrases(
+      const items = await api.listPhrases(
         this.selectedFolderId,
         undefined,
         false,
         this.sort,
       );
+      if (seq === this.loadSeq) this.items = items;
+    } catch (e) {
+      if (seq === this.loadSeq) toast(errMsg(e), "err");
     } finally {
-      this.loading = false;
+      if (seq === this.loadSeq) this.loading = false;
     }
   },
 

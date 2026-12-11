@@ -100,7 +100,7 @@
     </select>
     <button class="primary" onclick={() => {
       const folderId = foldersStore.targetId();
-      if (!folderId) return;
+      if (!folderId || !app.confirmDiscard()) return;
       app.editing = { phrase: null, folderId };
     }}>+ New phrase</button>
   </div>
@@ -118,7 +118,7 @@
         actionLabel="+ New phrase"
         onaction={() => {
           const folderId = foldersStore.targetId();
-          if (folderId) app.editing = { phrase: null, folderId };
+          if (folderId && app.confirmDiscard()) app.editing = { phrase: null, folderId };
         }}
       />
     {:else}

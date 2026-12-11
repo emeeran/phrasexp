@@ -54,6 +54,12 @@
   }
 
   async function remove(a: AiAction) {
+    if (
+      !confirm(
+        `Delete the AI action "${a.name}"?\n\nPhrases that use it will stop producing output for that step.`,
+      )
+    )
+      return;
     try {
       await api.deleteAiAction(a.id);
       actions = actions.filter((x) => x.id !== a.id);

@@ -30,7 +30,10 @@
     const d = draft;
     if (d && modelList.length === 0) {
       currentProvider = detectProvider(d.ai_base_url ?? "");
-      modelList = [...(PROVIDERS[currentProvider]?.models ?? [])];
+      const presets = PROVIDERS[currentProvider]?.models ?? [];
+      // Keep a saved custom model selectable — it is not among the presets.
+      const saved = (d.ai_model ?? "").trim();
+      modelList = saved && !presets.includes(saved) ? [saved, ...presets] : [...presets];
     }
   });
 

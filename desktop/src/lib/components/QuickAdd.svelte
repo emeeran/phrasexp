@@ -26,6 +26,7 @@
   });
 
   async function add() {
+    if (saving) return; // a second Enter while the first save is in flight
     error = null;
     const a = abbr.trim();
     const text = expansion;

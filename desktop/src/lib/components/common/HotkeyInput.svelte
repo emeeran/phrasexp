@@ -19,6 +19,10 @@
   };
 
   function tokenFor(e: KeyboardEvent): string | null {
+    // Physical key first: with Shift held, `e.key` for a digit is its symbol ("!"),
+    // which made Shift+digit chords unrecordable.
+    const phys = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(e.code);
+    if (phys) return (phys[1] ?? phys[2]).toLowerCase();
     if (/^[a-z0-9]$/i.test(e.key)) return e.key.toLowerCase();
     if (/^F([1-9]|1[0-2])$/.test(e.key)) return e.key.toLowerCase();
     return NAMED[e.key] ?? null;

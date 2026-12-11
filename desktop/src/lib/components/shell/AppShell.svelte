@@ -104,10 +104,16 @@
     } catch (e) {
       toast(`${errMsg(e)} — stopped after ${n} deletion${n === 1 ? "" : "s"}`, "err");
     } finally {
-      // Re-scan + refresh regardless of outcome so the UI reflects reality.
-      app.dupGroups = await api.findDuplicates();
-      await Promise.all([phrasesStore.load(), foldersStore.load()]);
-      dupesBusy = false;
+      // Re-scan + refresh regardless of outcome so the UI reflects reality. A failed
+      // refresh must not leave the buttons disabled for the rest of the session.
+      try {
+        app.dupGroups = await api.findDuplicates();
+        await Promise.all([phrasesStore.load(), foldersStore.load()]);
+      } catch (e) {
+        toast(errMsg(e), "err");
+      } finally {
+        dupesBusy = false;
+      }
     }
   }
 
@@ -127,13 +133,21 @@
 
   onMount(() => {
     // Global listeners first, then data.
-    listen<string>("phrase-error", (e) => toast(`⚠ ${e.payload}`, "err"));
-    listen<string>("spellcheck-learned", (e) =>
-      toast(`Spellcheck will now ignore “${e.payload}”`, "info"),
-    );
-    listen<boolean>("spellcheck-toggled", (e) =>
-      toast(e.payload ? "Spellcheck ON" : "Spellcheck OFF", "info"),
-    );
+    const unlisten = [
+      listen<string>("phrase-error", (e) => toast(`⚠ ${e.payload}`, "err")),
+      listen<string>("spellcheck-learned", (e) =>
+        toast(`Spellcheck will now ignore “${e.payload}”`, "info"),
+      ),
+      listen<boolean>("spellcheck-toggled", (e) =>
+        toast(e.payload ? "Spellcheck ON" : "Spellcheck OFF", "info"),
+      ),
+      // The library changed outside this window's own actions (sync merge, import,
+      // the popup): refresh the lists instead of showing stale data until restart.
+      listen<void>("library-changed", () => {
+        void phrasesStore.load();
+        void foldersStore.load().catch(() => {});
+      }),
+    ];
     statusStore.start();
     Promise.all([
       foldersStore.load(),
@@ -141,6 +155,7 @@
       settingsStore.load(),
       phrasesStore.load(),
     ]).catch((e) => toast(errMsg(e), "err"));
+    return () => unlisten.forEach((u) => void u.then((off) => off()));
   });
 </script>
 

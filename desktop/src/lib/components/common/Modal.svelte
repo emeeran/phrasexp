@@ -32,7 +32,7 @@
         close();
       } else if (e.key === "Tab" && dialogEl) {
         const focusables = dialogEl.querySelectorAll<HTMLElement>(
-          "button, input, select, textarea, a[href], [tabindex]:not([tabindex='-1'])",
+          "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex='-1'])",
         );
         if (focusables.length === 0) return;
         const first = focusables[0];

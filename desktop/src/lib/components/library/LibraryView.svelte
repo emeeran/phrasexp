@@ -41,6 +41,8 @@
   });
 
   async function editPhrase(p: PhraseSummary) {
+    if (app.editing?.phrase?.id === p.id) return; // already open
+    if (!app.confirmDiscard()) return;
     try {
       const full = await api.getPhrase(p.id);
       app.editing = { phrase: full, folderId: full.folder_id };

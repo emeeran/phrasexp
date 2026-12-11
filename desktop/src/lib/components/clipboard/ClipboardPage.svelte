@@ -14,6 +14,28 @@
   let selectedId = $state<string | null>(null);
   const selected = $derived(clipboardStore.items.find((c) => c.id === selectedId) ?? clipboardStore.items[0] ?? null);
 
+  function clearAll() {
+    const n = clipboardStore.items.length;
+    if (confirm(`Clear all ${n} clipboard ${n === 1 ? "entry" : "entries"}?\n\nThis cannot be undone.`)) {
+      void clipboardStore.clear();
+    }
+  }
+
+  // Captures happen in the background while this window is hidden or unfocused:
+  // refresh whenever the page opens or the window regains focus.
+  const refresh = () => void clipboardStore.load().catch(() => {});
+  $effect(() => {
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  });
+
+  /** Local wall-clock time of a capture (timestamps are stored in UTC). */
+  function clipTime(iso: string): string {
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? iso.slice(11, 19) : d.toLocaleTimeString();
+  }
+
   async function addClip() {
     await clipboardStore.add(newClipText);
     newClipText = "";
@@ -21,7 +43,7 @@
 
   function clipToPhrase(text: string) {
     const folderId = foldersStore.targetId();
-    if (!folderId) return;
+    if (!folderId || !app.confirmDiscard()) return;
     app.editing = { phrase: null, folderId, initialText: text };
     app.routeTo("library");
   }
@@ -43,7 +65,7 @@
       <input bind:value={newClipText} placeholder="Capture text…" onkeydown={(e) => e.key === "Enter" && addClip()} />
       <button onclick={addClip}>Add</button>
       {#if clipboardStore.items.length > 0}
-        <button class="danger ghost" onclick={() => clipboardStore.clear()}>Clear all</button>
+        <button class="danger ghost" onclick={clearAll}>Clear all</button>
       {/if}
     </div>
   </div>
@@ -65,7 +87,7 @@
             onclick={() => (selectedId = c.id)}
           >
             <span class="clip-text">{c.text}</span>
-            <span class="faint time">{c.captured_at.slice(11, 19)}</span>
+            <span class="faint time">{clipTime(c.captured_at)}</span>
           </button>
         {/each}
       {/if}
