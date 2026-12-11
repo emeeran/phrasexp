@@ -467,6 +467,11 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
         // and only briefly: later the caret is somewhere else and the undo's backspaces
         // would eat unrelated text.
         let mut undo_armed_at: Option<std::time::Instant> = None;
+        // Whether an empty buffer is known to sit at the start of a line: true only when
+        // Enter emptied it. Every other reset (expansion, arrows, Tab, a correction
+        // rewrite, startup) leaves the caret's context unknown — capitalizing the next
+        // word there turned "…;sig red" into "…Red".
+        let mut line_start = false;
         const UNDO_WINDOW: std::time::Duration = std::time::Duration::from_secs(10);
         // 1.4 delimiter mode: a matched delayed abbreviation parked until the next
         // key is (or isn't) a delimiter. Single-threaded listener — plain local.
@@ -508,6 +513,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     if bcl.swap(false, Ordering::SeqCst) {
                         crate::debug_log("buffer cleared (handshake)");
                         buffer.clear();
+                        line_start = false;
                     }
                     // Detect the configurable spellcheck toggle hotkey (settings.spellcheck_hotkey).
                     if let Ok(h) = sk.lock() {
@@ -677,6 +683,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                 &cur,
                                 &app_h,
                             );
+                            line_start = false; // the expansion replaced the text
                             return; // consumed — never reaches clears_buffer/spellcheck
                         }
                         pending = None;
@@ -684,6 +691,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     if clears_buffer(key) {
                         buffer.clear();
                         pending = None;
+                        line_start = key == Key::Return;
                         return;
                     }
                     if let Some(ch) = key_to_char(key, shift) {
@@ -705,6 +713,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                         &cur,
                                         &app_h,
                                     );
+                                    line_start = false; // the expansion replaced the text
                                     return; // delimiter consumed; spellcheck block skipped
                                 }
                                 _ => {
@@ -740,6 +749,11 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                 &le,
                                 &app_h,
                             );
+                            // A fired expansion empties the buffer: what precedes the
+                            // caret is now its output, not the start of a line.
+                            if buffer.is_empty() {
+                                line_start = false;
+                            }
                         }
                         if ch == ' '
                             && !buffer.is_empty()
@@ -811,6 +825,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                     &lrn,
                                     &database,
                                     &app_h,
+                                    line_start,
                                 );
                                 if let Some((orig, corrected_word)) = corrected {
                                     // Store (original, corrected) for undo support.
@@ -856,6 +871,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     } else {
                         // Unmapped key: the buffer is no longer a reliable suffix.
                         buffer.clear();
+                        line_start = false;
                     }
                 }
                 EventType::KeyRelease(key) => {

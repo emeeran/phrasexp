@@ -600,7 +600,9 @@ fn is_cvc(chars: &[char]) -> bool {
 /// auto-capitalized: that silently rewrote user input and interfered with spellcheck
 /// (every restart it re-fired, since the ignore set is in-memory). Returns the corrected
 /// form, or None.
-fn capitalize_if_needed(word: &str, prefix: &str, known: bool) -> Option<String> {
+/// `line_start` says whether an empty `prefix` is known to be the start of a line (see
+/// `at_sentence_start`).
+fn capitalize_if_needed(word: &str, prefix: &str, known: bool, line_start: bool) -> Option<String> {
     if word.is_empty()
         || !word
             .chars()
@@ -611,7 +613,7 @@ fn capitalize_if_needed(word: &str, prefix: &str, known: bool) -> Option<String>
         return None;
     }
     let all_lower = word.chars().all(|c| !c.is_ascii_uppercase());
-    if all_lower && known && at_sentence_start(prefix) {
+    if all_lower && known && at_sentence_start(prefix, line_start) {
         let rest: String = word.chars().skip(1).collect();
         let first = word.chars().next().unwrap().to_ascii_uppercase();
         return Some(format!("{first}{rest}"));
@@ -620,12 +622,14 @@ fn capitalize_if_needed(word: &str, prefix: &str, known: bool) -> Option<String>
 }
 
 /// True if `prefix` (buffer content before the current word) sits at a sentence boundary:
-/// empty (start of buffer/field), or ending in `.`, `!`, `?`, or a newline.
-fn at_sentence_start(prefix: &str) -> bool {
-    matches!(
-        prefix.trim_end().chars().next_back(),
-        None | Some('.' | '!' | '?' | '\n')
-    )
+/// it ends in `.`, `!`, `?` or a newline — or it is empty and `line_start` says the buffer
+/// was emptied by Enter. An empty buffer alone proves nothing: it is also empty after an
+/// expansion, arrow keys, a click elsewhere, or at startup, all mid-sentence as often as not.
+fn at_sentence_start(prefix: &str, line_start: bool) -> bool {
+    match prefix.trim_end().chars().next_back() {
+        None => line_start,
+        Some(c) => matches!(c, '.' | '!' | '?' | '\n'),
+    }
 }
 
 /// Punctuation stripped from the tail of a typed word before spell-checking, so words like
@@ -715,6 +719,7 @@ pub(super) fn maybe_correct(
     learned: &Arc<Mutex<HashMap<String, String>>>,
     db: &Arc<Db>,
     app: &tauri::AppHandle,
+    line_start: bool,
 ) -> Option<(String, String)> {
     let (word_start, raw) = current_word(buffer);
     // Split off punctuation wrappers; None = token isn't a checkable word (URL/email/
@@ -783,7 +788,7 @@ pub(super) fn maybe_correct(
     // capitalization adds the word to the ignore list, so it won't be re-applied.
     if correction.is_none() && !ignored {
         let known = idx.lock().ok().map(|i| i.is_known(&lower)).unwrap_or(false);
-        correction = capitalize_if_needed(word, prefix, known);
+        correction = capitalize_if_needed(word, prefix, known, line_start);
     }
 
     if let Some(corrected) = correction {
@@ -961,21 +966,33 @@ mod tests {
     }
 
     #[test]
+    fn empty_prefix_is_a_sentence_start_only_after_enter() {
+        // Buffer emptied by Enter: start of a line → capitalize.
+        assert_eq!(capitalize_if_needed("red", "", true, true), Some("Red".into()));
+        assert_eq!(capitalize_if_needed("red", "  ", true, true), Some("Red".into()));
+        // Emptied by an expansion / arrows / startup: unknown context → leave it.
+        assert_eq!(capitalize_if_needed("red", "", true, false), None);
+        assert_eq!(capitalize_if_needed("red", " ", true, false), None);
+        // An in-buffer sentence end still capitalizes either way.
+        assert_eq!(capitalize_if_needed("red", "Hi. ", true, false), Some("Red".into()));
+    }
+
+    #[test]
     fn capitalization_only_for_sentence_start() {
         // standalone "i" is left as typed — auto-capitalizing it silently rewrote input
         // and interfered with spellcheck, so it must NOT be corrected anywhere.
-        assert_eq!(capitalize_if_needed("i", "", false), None);
-        assert_eq!(capitalize_if_needed("i", "hi there ", false), None);
+        assert_eq!(capitalize_if_needed("i", "", false, false), None);
+        assert_eq!(capitalize_if_needed("i", "hi there ", false, false), None);
         // sentence-initial: only for known words
         assert_eq!(
-            capitalize_if_needed("the", "Hi. ", true),
+            capitalize_if_needed("the", "Hi. ", true, false),
             Some("The".into())
         );
-        assert_eq!(capitalize_if_needed("the", "hi ", true), None); // mid-sentence
-        assert_eq!(capitalize_if_needed("The", "Hi. ", true), None); // already capital
-        assert_eq!(capitalize_if_needed("github", "Hi. ", false), None); // unknown → leave
-        assert_eq!(capitalize_if_needed("", "", true), None);
-        assert_eq!(capitalize_if_needed("123", "Hi. ", true), None); // non-alpha
+        assert_eq!(capitalize_if_needed("the", "hi ", true, false), None); // mid-sentence
+        assert_eq!(capitalize_if_needed("The", "Hi. ", true, false), None); // already capital
+        assert_eq!(capitalize_if_needed("github", "Hi. ", false, false), None); // unknown → leave
+        assert_eq!(capitalize_if_needed("", "", true, false), None);
+        assert_eq!(capitalize_if_needed("123", "Hi. ", true, false), None); // non-alpha
     }
 
     #[test]
