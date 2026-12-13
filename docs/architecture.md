@@ -443,7 +443,8 @@ Delivery rules (`deliver_chunks`):
   plain-text fallback.
 - Images are decoded to RGBA and pasted from the clipboard.
 - Clipboard paste saves the user's clipboard, sets the content, sends the paste
-  chord, waits 200 ms for slow consumers, then restores the clipboard.
+  chord, waits 1.5 s for slow consumers (Chrome on Wayland), then restores the
+  clipboard. History capture skips polls while a paste is in flight.
 - `delay` sleeps between chunks; `cursor` records a position and moves the
   caret left after the next text chunk.
 - The last successful delivery is cached (up to 64 KB) for repeat-last-output.

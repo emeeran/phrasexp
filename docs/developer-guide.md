@@ -451,7 +451,7 @@ desktop application, and the desktop CI does not build it.
 - **Echo suppression.** Injected keys are observed by the listener. If you
   change injection or expansion, preserve the injecting flag/timestamp logic or
   expansions will re-trigger themselves.
-- **Clipboard paste is synchronous.** The 200 ms settle and restore must stay
+- **Clipboard paste is synchronous.** The 1.5 s settle and restore must stay
   synchronous; a detached restore lets two rapid expansions clobber each other.
 - **Keyring backends are feature-gated.** Check `Cargo.toml` per-target keyring
   sections before touching dependency features.

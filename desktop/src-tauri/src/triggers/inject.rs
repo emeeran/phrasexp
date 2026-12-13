@@ -6,6 +6,7 @@
 
 #[cfg(target_os = "linux")] // only the ydotool path shells out
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use enigo::{
@@ -285,9 +286,28 @@ fn clip_image(path: &str) -> DomainResult<arboard::ImageData<'static>> {
 
 /// Time to let a slow target app read the clipboard after a Ctrl+V before we restore the user's
 /// prior content. Synchronous (blocking) on purpose: a detached restore would let two rapid
-/// clipboard expansions clobber each other's saved state. 200ms covers slow paste consumers
-/// (LibreOffice / Electron over IPC) that the previous 80ms race intermittently lost.
-const CLIPBOARD_PASTE_SETTLE_MS: u64 = 200;
+/// clipboard expansions clobber each other's saved state. 200ms was too short for Chrome on
+/// GNOME Wayland: it reads the paste asynchronously through the XWayland clipboard bridge, and a
+/// restore that lands first cancels the read, so nothing is pasted. 1500ms was verified there.
+const CLIPBOARD_PASTE_SETTLE_MS: u64 = 1500;
+
+/// True while `paste_with_clipboard` owns the clipboard. The history poller skips its tick
+/// meanwhile, so a phrase that sits on the clipboard during the settle isn't captured.
+pub static PASTE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+/// Clears `PASTE_IN_FLIGHT` on every exit path, including a panic in `set`/`paste`.
+struct PasteInFlight;
+impl PasteInFlight {
+    fn begin() -> Self {
+        PASTE_IN_FLIGHT.store(true, Ordering::SeqCst);
+        PasteInFlight
+    }
+}
+impl Drop for PasteInFlight {
+    fn drop(&mut self) {
+        PASTE_IN_FLIGHT.store(false, Ordering::SeqCst);
+    }
+}
 
 /// Put content on the clipboard via `set`, trigger a paste (Ctrl+V) via `paste`, then — after a
 /// short settle — restore the user's prior clipboard. Shared by the text and HTML paths so both
@@ -300,6 +320,7 @@ fn paste_with_clipboard(
     let mut clip = arboard::Clipboard::new()
         .map_err(|e| DomainError::Validation(format!("clipboard: {e}")))?;
     let saved = clip.get_text().ok().filter(|s| !s.is_empty());
+    let _in_flight = PasteInFlight::begin();
     // From here the clipboard may hold our content, so the restore must run on every
     // outcome — a failed set or paste used to leave the phrase on the user's clipboard.
     let result = set(&mut clip)

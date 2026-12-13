@@ -35,6 +35,11 @@ pub fn start(
                 last = None;
                 continue;
             }
+            // An expansion is pasting: the clipboard holds phrase text, not a user copy.
+            // Skip without touching `last` — the restore brings back the prior value.
+            if crate::triggers::inject::PASTE_IN_FLIGHT.load(Ordering::SeqCst) {
+                continue;
+            }
             let max = max_length.load(std::sync::atomic::Ordering::Relaxed) as usize;
             match clip.get_text() {
                 Ok(text) => {

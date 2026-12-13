@@ -149,7 +149,8 @@ PhraseXp uses the clipboard for three distinct purposes:
    length and entry count. Text only. This is where a copied password would
    land; disable capture or exclude the workflow if that matters.
 2. **Injection** — long text, Markdown HTML, and images are placed on the
-   clipboard, pasted, and the previous clipboard is restored after 200 ms.
+   clipboard, pasted, and the previous clipboard is restored after 1.5 s
+   (history capture skips that window).
 3. **Selection-AI capture** — sends copy to capture the selection, then restores
    the prior clipboard on every terminal path.
 
