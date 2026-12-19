@@ -2982,10 +2982,24 @@ mod tests {
             [],
         )
         .unwrap();
-        let (gid, gold, gnew) = crate::domain::models::REWORDED_AI_ACTIONS[0];
+        let (gid, gold, gnew) = *crate::domain::models::REWORDED_AI_ACTIONS
+            .iter()
+            .find(|(id, _, _)| *id == "ai-grammar")
+            .unwrap();
         conn.execute(
             "INSERT INTO ai_actions VALUES (?1, 'Grammar check', ?2, 7, 1)",
             params![gid, gold],
+        )
+        .unwrap();
+        // Humanize on the text 1.10.4 shipped.
+        let (_, h_1104, _) = *crate::domain::models::REWORDED_AI_ACTIONS
+            .iter()
+            .find(|(id, old, _)| *id == "ai-humanize" && old.starts_with("Rewrite so"))
+            .filter(|(_, old, _)| old.contains("plain, specific wording"))
+            .unwrap();
+        conn.execute(
+            "INSERT INTO ai_actions VALUES ('ai-humanize', 'Humanize', ?1, 4, 1)",
+            params![h_1104],
         )
         .unwrap();
         conn.execute(
@@ -3003,6 +3017,8 @@ mod tests {
         assert_eq!(g.prompt_template, gnew, "untouched row reworded");
         assert_eq!(g.sort_order, 7, "rewording must not reset the menu slot");
         assert_eq!(g.temperature, Some(0.2));
+        let h = db.get_ai_action("ai-humanize").unwrap().unwrap();
+        assert_eq!(h.prompt_template, crate::domain::models::BUILTIN_AI_ACTIONS[4].2);
         let sum = db.get_ai_action("ai-summarize").unwrap().unwrap();
         assert_eq!(sum.prompt_template, "my own summary prompt {clipboard}", "user edit kept");
         assert_eq!(sum.temperature, Some(0.3));

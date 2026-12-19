@@ -270,7 +270,7 @@ pub const BUILTIN_AI_ACTIONS: [(&str, &str, &str); 14] = [
     (
         "ai-humanize",
         "Humanize",
-        "Rewrite so the text reads as naturally human-written: vary sentence length and rhythm, and replace stock phrases, formulaic transitions, and generic filler with plain, specific wording. Preserve the meaning and facts — add nothing:\n{clipboard}",
+        "Rewrite the text so it reads like a thoughtful person wrote it, not a language model.\n- Rhythm: mix short and long sentences, and let the occasional one be very short. Vary how sentences begin. Avoid paragraphs of uniform length.\n- Wording: prefer plain, concrete words to abstract or inflated ones, and everyday verbs to noun phrases (\"decide\", not \"make a decision\"). Use contractions where the register allows.\n- Drop machine habits: stock openers and closers, closing sentences that restate what was just said, signposting about what is worth noting, stacked hedges, empty intensifiers, reflexive groups of three, \"not only… but also\" and \"it\'s not X, it\'s Y\" constructions, and dashes or colons used for a dramatic reveal.\n- Keep the author: formal stays formal, casual stays casual, first person stays first person. Keep every fact, claim, name, and number, and keep headings and lists where they are.\n- Add nothing: no new facts, opinions, examples, anecdotes, slang, or deliberate typos.\n{clipboard}",
     ),
     (
         "ai-academic",
@@ -319,13 +319,19 @@ pub const BUILTIN_AI_ACTIONS: [(&str, &str, &str); 14] = [
     ),
 ];
 
-/// 2026-12 prompt review: (id, 2026-11 revamp template, current template). The
+/// 2026-12 prompt review: (id, earlier template, current template). The
 /// output contract now owns "keep formatting / line breaks / no preamble", user
 /// text arrives in `<text>` tags, and Summarize no longer bakes its UI examples
 /// into the prompt. Applied AFTER the revamp pass and template-only — an
 /// untouched row keeps its (possibly drag-reordered) menu slot; a user-edited
 /// template never matches and is kept.
-pub const REWORDED_AI_ACTIONS: [(&str, &str, &str); 8] = [
+pub const REWORDED_AI_ACTIONS: [(&str, &str, &str); 9] = [
+    // 1.10.4 Humanize → pattern-level rewrite (rhythm, wording, machine habits).
+    (
+        "ai-humanize",
+        "Rewrite so the text reads as naturally human-written: vary sentence length and rhythm, and replace stock phrases, formulaic transitions, and generic filler with plain, specific wording. Preserve the meaning and facts — add nothing:\n{clipboard}",
+        "Rewrite the text so it reads like a thoughtful person wrote it, not a language model.\n- Rhythm: mix short and long sentences, and let the occasional one be very short. Vary how sentences begin. Avoid paragraphs of uniform length.\n- Wording: prefer plain, concrete words to abstract or inflated ones, and everyday verbs to noun phrases (\"decide\", not \"make a decision\"). Use contractions where the register allows.\n- Drop machine habits: stock openers and closers, closing sentences that restate what was just said, signposting about what is worth noting, stacked hedges, empty intensifiers, reflexive groups of three, \"not only… but also\" and \"it\'s not X, it\'s Y\" constructions, and dashes or colons used for a dramatic reveal.\n- Keep the author: formal stays formal, casual stays casual, first person stays first person. Keep every fact, claim, name, and number, and keep headings and lists where they are.\n- Add nothing: no new facts, opinions, examples, anecdotes, slang, or deliberate typos.\n{clipboard}",
+    ),
     (
         "ai-grammar",
         "Fix grammar, spelling, and punctuation only. Do not change word choice, sentence structure, tone, or meaning. Keep formatting and line breaks exactly. If the text is already correct, return it unchanged:\n{clipboard}",
@@ -339,7 +345,7 @@ pub const REWORDED_AI_ACTIONS: [(&str, &str, &str); 8] = [
     (
         "ai-humanize",
         "Rewrite so the text reads as naturally human-written: vary sentence length and rhythm, remove robotic or formulaic phrasing (e.g. \"delve\", \"in today's fast-paced world\", \"it is important to note\") and other AI tell-tale patterns. Preserve the meaning, facts, and formatting — add nothing:\n{clipboard}",
-        "Rewrite so the text reads as naturally human-written: vary sentence length and rhythm, and replace stock phrases, formulaic transitions, and generic filler with plain, specific wording. Preserve the meaning and facts — add nothing:\n{clipboard}",
+        "Rewrite the text so it reads like a thoughtful person wrote it, not a language model.\n- Rhythm: mix short and long sentences, and let the occasional one be very short. Vary how sentences begin. Avoid paragraphs of uniform length.\n- Wording: prefer plain, concrete words to abstract or inflated ones, and everyday verbs to noun phrases (\"decide\", not \"make a decision\"). Use contractions where the register allows.\n- Drop machine habits: stock openers and closers, closing sentences that restate what was just said, signposting about what is worth noting, stacked hedges, empty intensifiers, reflexive groups of three, \"not only… but also\" and \"it\'s not X, it\'s Y\" constructions, and dashes or colons used for a dramatic reveal.\n- Keep the author: formal stays formal, casual stays casual, first person stays first person. Keep every fact, claim, name, and number, and keep headings and lists where they are.\n- Add nothing: no new facts, opinions, examples, anecdotes, slang, or deliberate typos.\n{clipboard}",
     ),
     (
         "ai-summarize",
