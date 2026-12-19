@@ -75,7 +75,12 @@ pub(super) fn offer_key_up(key: rdev::Key) {
 /// for Xwayland to process the release under the grab. Call before dropping the grab.
 pub fn wait_offer_keys_released(max: std::time::Duration) {
     let deadline = std::time::Instant::now() + max;
-    let held = || OFFER_KEYS_HELD.lock().map(|g| !g.is_empty()).unwrap_or(false);
+    let held = || {
+        OFFER_KEYS_HELD
+            .lock()
+            .map(|g| !g.is_empty())
+            .unwrap_or(false)
+    };
     if !held() {
         return;
     }
@@ -111,7 +116,7 @@ struct SpellcheckOffer {
 //     This is bulletproof — nothing else can receive keys while the popup is up. The pointer
 //     is not grabbed, so the mouse can still click popup buttons (an escape hatch); and X
 //     auto-releases the grab when the window hides (unmap), so there is no lockout risk.
-// The Display* is GDK's own X connection (see `x11_handles`) — never a fresh XOpenDisplay.
+// The Display* is GDK's own X connection (see `with_x11`) — never a fresh XOpenDisplay.
 #[cfg(target_os = "linux")]
 mod x11_focus {
     use std::os::raw::{c_int, c_ulong, c_void};
@@ -172,10 +177,13 @@ mod x11_focus {
 extern "C" {
     fn gdk_display_get_default() -> *mut std::ffi::c_void;
     fn gdk_x11_display_get_xdisplay(display: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    fn gdk_x11_display_error_trap_push(display: *mut std::ffi::c_void);
+    fn gdk_x11_display_error_trap_pop_ignored(display: *mut std::ffi::c_void);
 }
 
-/// The (Display*, XID) for the popup on GDK's own X connection. Main thread only
-/// (GDK is not thread-safe; every caller runs inside `on_main`).
+/// Run raw X calls for the popup on GDK's own X connection, inside a GDK error
+/// trap. Main thread only (GDK is not thread-safe; every caller runs inside
+/// `on_main`). Returns None when GDK isn't on X11 (Wayland backend).
 ///
 /// Do NOT use `display_handle()` here: tao's X11 implementation opens a brand-new
 /// `XOpenDisplay` connection on every call and never closes it. Called on each
@@ -183,45 +191,61 @@ extern "C" {
 /// until XWayland hit its client limit — and then tao's unchecked
 /// `XDefaultScreen(NULL)` segfaulted the app. The window handle is safe (it reads
 /// the XID from GDK) and tells us whether GDK runs on X11 at all.
+///
+/// The error trap is mandatory: an X error on GDK's connection goes to GDK's
+/// handler, which prints "received an X Window System error" and exits the app.
+/// The focus retry loop runs while the popup is still mapping, and
+/// `XSetInputFocus` on a not-yet-viewable window raises BadMatch — without the
+/// trap, Ctrl+Alt+Space killed the app. All calls here are best-effort, so
+/// errors are synced and ignored.
 #[cfg(target_os = "linux")]
-fn x11_handles(
+fn with_x11<R>(
     win: &tauri::WebviewWindow,
-) -> Option<(*mut std::ffi::c_void, std::os::raw::c_ulong)> {
+    f: impl FnOnce(*mut std::ffi::c_void, std::os::raw::c_ulong) -> R,
+) -> Option<R> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     let RawWindowHandle::Xlib(xw) = win.window_handle().ok()?.as_raw() else {
         return None; // Wayland backend: no X focus/grab tricks apply
     };
     // SAFETY: GDK is on its X11 backend (the window handle is Xlib), so the
-    // default display is a GdkX11Display; both calls only read GDK state.
-    let display = unsafe {
+    // default display is a GdkX11Display. push/pop are balanced; pop syncs the
+    // connection so every error from `f` lands inside the trap.
+    unsafe {
         let gdk = gdk_display_get_default();
         if gdk.is_null() {
             return None;
         }
-        gdk_x11_display_get_xdisplay(gdk)
-    };
-    (!display.is_null()).then_some((display, xw.window as std::os::raw::c_ulong))
+        let display = gdk_x11_display_get_xdisplay(gdk);
+        if display.is_null() {
+            return None;
+        }
+        gdk_x11_display_error_trap_push(gdk);
+        let r = f(display, xw.window as std::os::raw::c_ulong);
+        gdk_x11_display_error_trap_pop_ignored(gdk);
+        Some(r)
+    }
 }
 
 #[cfg(target_os = "linux")]
 pub fn force_focus_x11(win: &tauri::WebviewWindow) {
-    if let Some((display, window)) = x11_handles(win) {
-        unsafe { x11_focus::set_focus(display, window) };
-    }
+    with_x11(win, |display, window| unsafe {
+        x11_focus::set_focus(display, window)
+    });
 }
 
 #[cfg(target_os = "linux")]
 pub fn grab_keyboard_x11(win: &tauri::WebviewWindow) -> bool {
-    x11_handles(win)
-        .map(|(display, window)| unsafe { x11_focus::grab_keyboard(display, window) })
-        .unwrap_or(false)
+    with_x11(win, |display, window| unsafe {
+        x11_focus::grab_keyboard(display, window)
+    })
+    .unwrap_or(false)
 }
 
 #[cfg(target_os = "linux")]
 pub fn ungrab_keyboard_x11(win: &tauri::WebviewWindow) {
-    if let Some((display, _)) = x11_handles(win) {
-        unsafe { x11_focus::ungrab_keyboard(display) };
-    }
+    with_x11(win, |display, _| unsafe {
+        x11_focus::ungrab_keyboard(display)
+    });
 }
 
 #[cfg(not(target_os = "linux"))]
