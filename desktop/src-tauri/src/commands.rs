@@ -299,7 +299,7 @@ pub async fn inject_phrase(
     let inputs = inputs.unwrap_or_default();
     let chunks = state
         .db
-        .expand_chunks_with_clip(&phrase, &inputs, None)
+        .expand_chunks_for_delivery(&phrase, &inputs)
         .await?;
     let (output, _images) = OutChunk::flatten(&chunks);
     match mode.unwrap_or_default() {

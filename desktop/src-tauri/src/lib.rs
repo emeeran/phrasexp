@@ -401,10 +401,9 @@ fn inject_phrase_by_id(app: &tauri::AppHandle, id: &str) {
         if !active {
             return;
         }
-        if let Ok(chunks) = tauri::async_runtime::block_on(state.db.expand_chunks_with_clip(
+        if let Ok(chunks) = tauri::async_runtime::block_on(state.db.expand_chunks_for_delivery(
             &phrase,
             &std::collections::HashMap::new(),
-            None,
         )) {
             let _ = crate::triggers::inject::deliver_chunks(
                 &*state.injector,

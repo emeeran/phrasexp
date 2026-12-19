@@ -38,6 +38,23 @@ fn read_clipboard_text() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// Can expanding this phrase read the clipboard? The `{clipboard}` macro, AI
+/// macros (their prompts/templates substitute `{clipboard}`/`{selection}`), and
+/// nested phrases (resolved at expansion time — they may contain either).
+fn uses_clipboard(p: &Phrase) -> bool {
+    p.body.iter().any(|s| {
+        matches!(
+            s,
+            Segment::Macro {
+                macro_value: Macro::Clipboard
+                    | Macro::Ai { .. }
+                    | Macro::AiAction { .. }
+                    | Macro::Nested { .. }
+            }
+        )
+    })
+}
+
 /// The first literal-text segment of a phrase (used for duplicate grouping).
 fn first_text(p: &Phrase) -> Option<String> {
     for seg in &p.body {
@@ -1072,6 +1089,22 @@ impl Db {
     ) -> DomainResult<(String, Vec<String>)> {
         let clip = read_clipboard_text();
         self.expand_with_clip(phrase, inputs, clip.as_deref()).await
+    }
+
+    /// Expand for delivery (typed abbreviation, popup pick, phrase hotkey) with
+    /// the live system clipboard — read only when the phrase can use it, so
+    /// plain phrases stay off the clipboard on the keystroke path.
+    pub async fn expand_chunks_for_delivery(
+        &self,
+        phrase: &Phrase,
+        inputs: &HashMap<String, String>,
+    ) -> DomainResult<Vec<OutChunk>> {
+        let clip = if uses_clipboard(phrase) {
+            read_clipboard_text()
+        } else {
+            None
+        };
+        self.expand_chunks_with_clip(phrase, inputs, clip.as_deref()).await
     }
 
     /// Expand to the ordered chunk stream — text/image/delay in body order. The
@@ -2925,6 +2958,20 @@ mod tests {
             "prompt not substituted: {req}"
         );
         assert!(req.contains("\"temperature\":0.7"), "action temperature not sent: {req}");
+    }
+
+    #[test]
+    fn delivery_reads_the_clipboard_only_for_phrases_that_can_use_it() {
+        let m = |macro_value: Macro| Segment::Macro { macro_value };
+        let db = db();
+        let base = new_phrase(&db, &new_folder(&db, "F").id, "x", vec![Segment::Text { text: "x".into() }]);
+        let p = |body: Vec<Segment>| Phrase { body, ..base.clone() };
+        assert!(uses_clipboard(&p(vec![m(Macro::Clipboard)])));
+        assert!(uses_clipboard(&p(vec![m(Macro::Ai { prompt: "x {clipboard}".into() })])));
+        assert!(uses_clipboard(&p(vec![m(Macro::AiAction { action_id: "ai-grammar".into() })])));
+        assert!(uses_clipboard(&p(vec![m(Macro::Nested { phrase_id: "n".into() })])));
+        assert!(!uses_clipboard(&p(vec![Segment::Text { text: "Best regards".into() }])));
+        assert!(!uses_clipboard(&p(vec![m(Macro::Uuid)])));
     }
 
     #[test]

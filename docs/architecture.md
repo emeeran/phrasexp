@@ -323,7 +323,9 @@ key listener ── builds chars (US layout) ── appends to 64-char buffer
    input forms? ── yes → popup awaits values
           │ no
           ▼
-   Db::expand_chunks_with_clip(phrase, inputs, clipboard)
+   Db::expand_chunks_for_delivery(phrase, inputs)
+          │  reads the live clipboard only if the phrase can use it
+          │  ({clipboard}, ai/aiaction, nested), then
           │  builds OutChunk stream: Text / Image / Delay / Cursor
           ▼
    injector.deliver_chunks
