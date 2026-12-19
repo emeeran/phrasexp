@@ -706,7 +706,9 @@ impl Db {
             )
             .map_err(db_err)?;
         let rows = stmt
-            .query_map(params![folder_id, include_deleted], |r| row_to_phrase(r, crypto))
+            .query_map(params![folder_id, include_deleted], |r| {
+                row_to_phrase(r, crypto)
+            })
             .map_err(db_err)?;
         let needle = q.map(|s| s.to_lowercase());
         let mut out = Vec::new();
@@ -736,7 +738,12 @@ impl Db {
         }
         let crypto = self.crypto();
         let conn = self.lock_conn();
-        let placeholders = ids.iter().enumerate().map(|(i, _)| format!("?{}", i + 1)).collect::<Vec<_>>().join(", ");
+        let placeholders = ids
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!("?{}", i + 1))
+            .collect::<Vec<_>>()
+            .join(", ");
         let sql = format!(
             "SELECT id, folder_id, name, abbreviation, content_type, body_json, \
                     triggers_json, sensitive, app_scope, expanded_count, last_used_at, case_mode, created_at, updated_at, deleted_at, tags \
@@ -746,7 +753,9 @@ impl Db {
         let mut stmt = conn.prepare(&sql).map_err(db_err)?;
         let list: Vec<&str> = ids.iter().map(String::as_str).collect();
         let rows = stmt
-            .query_map(rusqlite::params_from_iter(list.iter()), |r| row_to_phrase(r, crypto))
+            .query_map(rusqlite::params_from_iter(list.iter()), |r| {
+                row_to_phrase(r, crypto)
+            })
             .map_err(db_err)?;
         let mut by_id: HashMap<String, Phrase> = HashMap::new();
         for row in rows {
@@ -1104,7 +1113,8 @@ impl Db {
         } else {
             None
         };
-        self.expand_chunks_with_clip(phrase, inputs, clip.as_deref()).await
+        self.expand_chunks_with_clip(phrase, inputs, clip.as_deref())
+            .await
     }
 
     /// Expand to the ordered chunk stream — text/image/delay in body order. The
@@ -1319,8 +1329,7 @@ impl Db {
         } else {
             serde_json::from_str(&body_json).unwrap_or_default()
         };
-        let triggers: Vec<TriggerBinding> =
-            serde_json::from_str(triggers_json).unwrap_or_default();
+        let triggers: Vec<TriggerBinding> = serde_json::from_str(triggers_json).unwrap_or_default();
         Ok((body, triggers))
     }
 
@@ -1425,42 +1434,39 @@ impl Db {
             )
             .map_err(db_err)?;
         let row = stmt
-            .query_row(
-                [],
-                |r| {
-                    let ai_api_key_raw: String = r.get(6)?;
-                    Ok(Settings {
-                        popup_hotkey: r.get(0)?,
-                        autotext_enabled: r.get::<_, i64>(1)? != 0,
-                        clipboard_enabled: r.get::<_, i64>(2)? != 0,
-                        autostart: r.get::<_, i64>(3)? != 0,
-                        ai_enabled: r.get::<_, i64>(4)? != 0,
-                        ai_base_url: r.get(5)?,
-                        ai_api_key: maybe_decrypt(crypto, &ai_api_key_raw).unwrap_or_default(),
-                        ai_model: r.get(7)?,
-                        spellcheck_enabled: r.get::<_, i64>(8)? != 0,
-                        case_adapt_enabled: r.get::<_, i64>(9)? != 0,
-                        spellcheck_ignore: r.get(10)?,
-                        spellcheck_mode: r.get(11)?,
-                        spellcheck_hotkey: r.get(12)?,
-                        clipboard_max_length: r.get::<_, i64>(13)? as u32,
-                        clipboard_max_entries: r.get::<_, i64>(14)? as u32,
-                        spellcheck_exclude_apps: r.get(15)?,
-                        spellcheck_delivery: r.get(16)?,
-                        start_minimized: r.get::<_, i64>(17)? != 0,
-                        encrypt_at_rest: r.get::<_, i64>(18)? != 0,
-                        ai_instructions: r.get(19)?,
-                        ai_selection_hotkey: r.get(20)?,
-                        ai_temperature: r.get(21)?,
-                        ai_max_tokens: r.get(22)?,
-                        autotext_exclude_apps: r.get(23)?,
-                        sync_dir: r.get(24)?,
-                        review_sentence: r.get::<_, i64>(25)? != 0,
-                        sync_passphrase: maybe_decrypt(crypto, &r.get::<_, String>(26)?)
-                            .unwrap_or_default(),
-                    })
-                },
-            )
+            .query_row([], |r| {
+                let ai_api_key_raw: String = r.get(6)?;
+                Ok(Settings {
+                    popup_hotkey: r.get(0)?,
+                    autotext_enabled: r.get::<_, i64>(1)? != 0,
+                    clipboard_enabled: r.get::<_, i64>(2)? != 0,
+                    autostart: r.get::<_, i64>(3)? != 0,
+                    ai_enabled: r.get::<_, i64>(4)? != 0,
+                    ai_base_url: r.get(5)?,
+                    ai_api_key: maybe_decrypt(crypto, &ai_api_key_raw).unwrap_or_default(),
+                    ai_model: r.get(7)?,
+                    spellcheck_enabled: r.get::<_, i64>(8)? != 0,
+                    case_adapt_enabled: r.get::<_, i64>(9)? != 0,
+                    spellcheck_ignore: r.get(10)?,
+                    spellcheck_mode: r.get(11)?,
+                    spellcheck_hotkey: r.get(12)?,
+                    clipboard_max_length: r.get::<_, i64>(13)? as u32,
+                    clipboard_max_entries: r.get::<_, i64>(14)? as u32,
+                    spellcheck_exclude_apps: r.get(15)?,
+                    spellcheck_delivery: r.get(16)?,
+                    start_minimized: r.get::<_, i64>(17)? != 0,
+                    encrypt_at_rest: r.get::<_, i64>(18)? != 0,
+                    ai_instructions: r.get(19)?,
+                    ai_selection_hotkey: r.get(20)?,
+                    ai_temperature: r.get(21)?,
+                    ai_max_tokens: r.get(22)?,
+                    autotext_exclude_apps: r.get(23)?,
+                    sync_dir: r.get(24)?,
+                    review_sentence: r.get::<_, i64>(25)? != 0,
+                    sync_passphrase: maybe_decrypt(crypto, &r.get::<_, String>(26)?)
+                        .unwrap_or_default(),
+                })
+            })
             .optional()
             .map_err(db_err)?;
         match row {
@@ -2042,7 +2048,10 @@ mod tests {
         db.merge_folders(&f1.id, &f2.id).unwrap();
         let moved = db.get_phrase(&p.id).unwrap().unwrap();
         assert_eq!(moved.folder_id, f2.id);
-        assert!(moved.updated_at > before, "merge_folders must bump updated_at");
+        assert!(
+            moved.updated_at > before,
+            "merge_folders must bump updated_at"
+        );
 
         let after_move = moved.updated_at.clone();
         db.soft_delete_phrase(&p.id).unwrap();
@@ -2836,14 +2845,27 @@ mod tests {
             temperature: Some(0.5),
         };
         db.save_ai_action(&action).unwrap();
-        assert_eq!(db.get_ai_action("custom-1").unwrap().unwrap().temperature, Some(0.5));
+        assert_eq!(
+            db.get_ai_action("custom-1").unwrap().unwrap().temperature,
+            Some(0.5)
+        );
         // Out-of-range temperature is clamped on save; None means "use global".
         let saved = db
-            .save_ai_action(&AiAction { temperature: Some(5.0), ..action.clone() })
+            .save_ai_action(&AiAction {
+                temperature: Some(5.0),
+                ..action.clone()
+            })
             .unwrap();
         assert_eq!(saved.temperature, Some(2.0));
-        db.save_ai_action(&AiAction { temperature: None, ..action.clone() }).unwrap();
-        assert_eq!(db.get_ai_action("custom-1").unwrap().unwrap().temperature, None);
+        db.save_ai_action(&AiAction {
+            temperature: None,
+            ..action.clone()
+        })
+        .unwrap();
+        assert_eq!(
+            db.get_ai_action("custom-1").unwrap().unwrap().temperature,
+            None
+        );
         let listed = db.list_ai_actions().unwrap();
         assert_eq!(
             listed.len(),
@@ -2957,20 +2979,39 @@ mod tests {
             req.contains(&format!("Rewrite this: {wrapped} / {wrapped}")),
             "prompt not substituted: {req}"
         );
-        assert!(req.contains("\"temperature\":0.7"), "action temperature not sent: {req}");
+        assert!(
+            req.contains("\"temperature\":0.7"),
+            "action temperature not sent: {req}"
+        );
     }
 
     #[test]
     fn delivery_reads_the_clipboard_only_for_phrases_that_can_use_it() {
         let m = |macro_value: Macro| Segment::Macro { macro_value };
         let db = db();
-        let base = new_phrase(&db, &new_folder(&db, "F").id, "x", vec![Segment::Text { text: "x".into() }]);
-        let p = |body: Vec<Segment>| Phrase { body, ..base.clone() };
+        let base = new_phrase(
+            &db,
+            &new_folder(&db, "F").id,
+            "x",
+            vec![Segment::Text { text: "x".into() }],
+        );
+        let p = |body: Vec<Segment>| Phrase {
+            body,
+            ..base.clone()
+        };
         assert!(uses_clipboard(&p(vec![m(Macro::Clipboard)])));
-        assert!(uses_clipboard(&p(vec![m(Macro::Ai { prompt: "x {clipboard}".into() })])));
-        assert!(uses_clipboard(&p(vec![m(Macro::AiAction { action_id: "ai-grammar".into() })])));
-        assert!(uses_clipboard(&p(vec![m(Macro::Nested { phrase_id: "n".into() })])));
-        assert!(!uses_clipboard(&p(vec![Segment::Text { text: "Best regards".into() }])));
+        assert!(uses_clipboard(&p(vec![m(Macro::Ai {
+            prompt: "x {clipboard}".into()
+        })])));
+        assert!(uses_clipboard(&p(vec![m(Macro::AiAction {
+            action_id: "ai-grammar".into()
+        })])));
+        assert!(uses_clipboard(&p(vec![m(Macro::Nested {
+            phrase_id: "n".into()
+        })])));
+        assert!(!uses_clipboard(&p(vec![Segment::Text {
+            text: "Best regards".into()
+        }])));
         assert!(!uses_clipboard(&p(vec![m(Macro::Uuid)])));
     }
 
@@ -3005,7 +3046,10 @@ mod tests {
             Some("CLIP"),
         ))
         .unwrap_err();
-        assert!(matches!(err, DomainError::MissingInput(ref f) if f == "length"), "{err:?}");
+        assert!(
+            matches!(err, DomainError::MissingInput(ref f) if f == "length"),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -3013,7 +3057,10 @@ mod tests {
         let db = db();
         let grammar = db.get_ai_action("ai-grammar").unwrap().unwrap();
         assert_eq!(grammar.temperature, Some(0.2));
-        assert_eq!(grammar.prompt_template, crate::domain::models::BUILTIN_AI_ACTIONS[0].2);
+        assert_eq!(
+            grammar.prompt_template,
+            crate::domain::models::BUILTIN_AI_ACTIONS[0].2
+        );
     }
 
     #[test]
@@ -3065,14 +3112,30 @@ mod tests {
         assert_eq!(g.sort_order, 7, "rewording must not reset the menu slot");
         assert_eq!(g.temperature, Some(0.2));
         let h = db.get_ai_action("ai-humanize").unwrap().unwrap();
-        assert_eq!(h.prompt_template, crate::domain::models::BUILTIN_AI_ACTIONS[4].2);
+        assert_eq!(
+            h.prompt_template,
+            crate::domain::models::BUILTIN_AI_ACTIONS[4].2
+        );
         let sum = db.get_ai_action("ai-summarize").unwrap().unwrap();
-        assert_eq!(sum.prompt_template, "my own summary prompt {clipboard}", "user edit kept");
+        assert_eq!(
+            sum.prompt_template, "my own summary prompt {clipboard}",
+            "user edit kept"
+        );
         assert_eq!(sum.temperature, Some(0.3));
         // A user who later clears the temperature keeps it cleared across launches.
-        db.save_ai_action(&AiAction { temperature: None, ..sum }).unwrap();
+        db.save_ai_action(&AiAction {
+            temperature: None,
+            ..sum
+        })
+        .unwrap();
         db.run_migrations().unwrap();
-        assert_eq!(db.get_ai_action("ai-summarize").unwrap().unwrap().temperature, None);
+        assert_eq!(
+            db.get_ai_action("ai-summarize")
+                .unwrap()
+                .unwrap()
+                .temperature,
+            None
+        );
     }
 
     #[test]

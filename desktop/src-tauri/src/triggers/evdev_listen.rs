@@ -50,7 +50,10 @@ pub fn listen(callback: SharedCallback) -> bool {
         let mut handles: Vec<(String, std::thread::JoinHandle<()>)> = Vec::new();
         for (node, file) in devices {
             opened.insert(node.clone());
-            handles.push((node.clone(), spawn_reader(node, file, Arc::clone(&callback))));
+            handles.push((
+                node.clone(),
+                spawn_reader(node, file, Arc::clone(&callback)),
+            ));
         }
         loop {
             std::thread::sleep(std::time::Duration::from_millis(RESCAN_INTERVAL_MS));
@@ -72,7 +75,10 @@ pub fn listen(callback: SharedCallback) -> bool {
                     }
                     crate::debug_log(&format!("evdev: hotplug — opened {node}"));
                     opened.insert(node.clone());
-                    handles.push((node.clone(), spawn_reader(node, file, Arc::clone(&callback))));
+                    handles.push((
+                        node.clone(),
+                        spawn_reader(node, file, Arc::clone(&callback)),
+                    ));
                 }
             }
             // Every reader died (device swap): reopen from scratch; if nothing is
@@ -145,7 +151,9 @@ fn spawn_reader(
                         let handled =
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cb(event)));
                         if handled.is_err() {
-                            crate::log_error("key handler panicked on an event; listener kept alive");
+                            crate::log_error(
+                                "key handler panicked on an event; listener kept alive",
+                            );
                         }
                     }
                 }
@@ -315,7 +323,7 @@ mod tests {
         assert_eq!(decode(&rec(1, 999, 1)), None); // unmapped keycode dropped
         assert_eq!(decode(&rec(2, 30, 1)), None); // non-EV_KEY (e.g. mouse move) dropped
         assert_eq!(decode(&rec(1, 114, 1)), None); // media key dropped, buffer untouched
-        // Mouse buttons: press → ButtonPress (clears the buffer); release ignored.
+                                                   // Mouse buttons: press → ButtonPress (clears the buffer); release ignored.
         let click = Some(EventType::ButtonPress(rdev::Button::Left));
         assert_eq!(decode(&rec(1, 0x110, 1)), click);
         assert_eq!(decode(&rec(1, 0x111, 1)), click);

@@ -259,7 +259,11 @@ fn stored_image_path(dir: &std::path::Path, path: &str) -> Result<std::path::Pat
     let refuse = || ApiError::from(DomainError::Validation("not an app-stored image".into()));
     let real = std::fs::canonicalize(path).map_err(|_| refuse())?;
     let dir = std::fs::canonicalize(dir).map_err(|_| refuse())?;
-    if !real.starts_with(&dir) || real.extension().is_none_or(|e| !e.eq_ignore_ascii_case("png")) {
+    if !real.starts_with(&dir)
+        || real
+            .extension()
+            .is_none_or(|e| !e.eq_ignore_ascii_case("png"))
+    {
         return Err(refuse());
     }
     Ok(real)
@@ -658,7 +662,8 @@ async fn stream_ai_action(
         .db
         .get_ai_action(action_id)?
         .ok_or_else(|| DomainError::NotFound(format!("ai action {action_id} not found")))?;
-    let settings = crate::triggers::ai::with_temperature(&state.db.load_settings()?, action.temperature);
+    let settings =
+        crate::triggers::ai::with_temperature(&state.db.load_settings()?, action.temperature);
     let params = required_params(&action.prompt_template, params.as_ref())?;
     let prompt = substitute_template(&action.prompt_template, selection, &params);
     let cancel = std::sync::Arc::clone(&state.ai_cancel);
@@ -773,7 +778,8 @@ pub fn sync_status(state: State<'_, AppState>) -> Result<SyncStatus, ApiError> {
 /// collapses into ONE sync ~2 s after the last request, instead of a whole-library
 /// snapshot rewrite per edit. Manual "Sync now" bypasses this and runs immediately.
 static SYNC_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static SYNC_WORKER_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SYNC_WORKER_RUNNING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Best-effort sync after a library mutation: never blocks the command, never
 /// surfaces errors (a failed auto-sync just means the file is one beat behind;
@@ -1600,7 +1606,10 @@ pub fn import_json(
         // Trust boundary: an imported library must not carry Shell/File/Env macros
         // (every other import format already only produces inert text phrases).
         if p.has_untrusted_macros() {
-            crate::debug_log(&format!("import: skipping phrase with Shell/File/Env macro: {}", p.name));
+            crate::debug_log(&format!(
+                "import: skipping phrase with Shell/File/Env macro: {}",
+                p.name
+            ));
             continue;
         }
         // Remap Nested-macro references to the imported phrase's new id.
@@ -2076,7 +2085,11 @@ pub fn set_settings(
         // swallow it behind the "saved" toast.
         if let Err(e) = migrated {
             use tauri::Emitter;
-            let what = if saved.encrypt_at_rest { "encrypt" } else { "decrypt" };
+            let what = if saved.encrypt_at_rest {
+                "encrypt"
+            } else {
+                "decrypt"
+            };
             let msg = format!("could not {what} the library at rest: {e}");
             crate::log_error(&msg);
             let _ = app.emit("phrase-error", msg);
@@ -2404,7 +2417,10 @@ mod export_tests {
             text: "Line1, with comma\nLine2".into(),
         }];
         let csv = textexpander_csv(&rows);
-        assert!(csv.starts_with("abbreviation,snippet,label"), "header: {csv}");
+        assert!(
+            csv.starts_with("abbreviation,snippet,label"),
+            "header: {csv}"
+        );
         // The csv writer quotes fields containing commas/newlines — parse it back.
         let parsed = parse_textexpander_csv(&csv);
         assert_eq!(parsed.len(), 1);
@@ -2432,7 +2448,12 @@ mod export_tests {
         }];
         let yaml = espanso_yaml(&rows);
         assert!(yaml.starts_with("matches:"), "shape: {yaml}");
-        assert!(yaml.contains("trigger: ':hello'") || yaml.contains("trigger: \":hello\"") || yaml.contains("trigger: :hello"), "trigger: {yaml}");
+        assert!(
+            yaml.contains("trigger: ':hello'")
+                || yaml.contains("trigger: \":hello\"")
+                || yaml.contains("trigger: :hello"),
+            "trigger: {yaml}"
+        );
         assert!(yaml.contains("multi"), "multiline replace missing: {yaml}");
     }
 }

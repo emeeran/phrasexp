@@ -231,10 +231,9 @@ pub(super) fn maybe_expand(
                 crate::triggers::inject::log_if_err(inj_arc.backspace(n), "erase abbreviation");
                 quiet_clear(&flag, &le);
             }
-            match tauri::async_runtime::block_on(db_arc.expand_chunks_for_delivery(
-                &phrase_owned,
-                &HashMap::new(),
-            )) {
+            match tauri::async_runtime::block_on(
+                db_arc.expand_chunks_for_delivery(&phrase_owned, &HashMap::new()),
+            ) {
                 Ok(chunks) => {
                     let chunks =
                         apply_case_mode_chunks(chunks, &abbr_owned, case_mode, case_adapt_on);
@@ -268,10 +267,9 @@ pub(super) fn maybe_expand(
     }
 
     // Non-AI: expand synchronously (fast — pure computation, no network).
-    let chunks = match tauri::async_runtime::block_on(db.expand_chunks_for_delivery(
-        &phrase,
-        &HashMap::new(),
-    )) {
+    let chunks = match tauri::async_runtime::block_on(
+        db.expand_chunks_for_delivery(&phrase, &HashMap::new()),
+    ) {
         Ok(c) => c,
         Err(e) => {
             crate::log_error(&format!("expansion error: {e}"));
@@ -393,10 +391,9 @@ pub(super) fn fire_delayed(
         std::thread::spawn(move || {
             let _clear = ClearOnDrop(flag.clone());
             crate::triggers::inject::log_if_err(inj_arc.backspace(erase), "erase abbreviation");
-            match tauri::async_runtime::block_on(db_arc.expand_chunks_for_delivery(
-                &phrase_owned,
-                &HashMap::new(),
-            )) {
+            match tauri::async_runtime::block_on(
+                db_arc.expand_chunks_for_delivery(&phrase_owned, &HashMap::new()),
+            ) {
                 Ok(chunks) => {
                     let chunks =
                         apply_case_mode_chunks(chunks, &abbr_owned, case_mode, case_adapt_on);
@@ -421,10 +418,9 @@ pub(super) fn fire_delayed(
 
     // Sync: expand, then worker thread erases + injects + re-types delimiter
     // (same echo-suppression shape as maybe_expand's sync path).
-    let chunks = match tauri::async_runtime::block_on(db.expand_chunks_for_delivery(
-        &phrase,
-        &HashMap::new(),
-    )) {
+    let chunks = match tauri::async_runtime::block_on(
+        db.expand_chunks_for_delivery(&phrase, &HashMap::new()),
+    ) {
         Ok(c) => c,
         Err(e) => {
             crate::log_error(&format!("expansion error: {e}"));
@@ -565,7 +561,9 @@ mod tests {
                 "p",
                 Some("hi"),
                 vec![Segment::Macro {
-                    macro_value: Macro::AiAction { action_id: id.into() },
+                    macro_value: Macro::AiAction {
+                        action_id: id.into(),
+                    },
                 }],
             )
         };

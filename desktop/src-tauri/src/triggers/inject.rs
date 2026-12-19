@@ -60,25 +60,16 @@ impl Injector for EnigoInjector {
     }
 
     fn paste_html(&self, html: &str, alt_text: &str) -> DomainResult<()> {
-        paste_with_clipboard(
-            |c| c.set_html(html, Some(alt_text)),
-            paste_chord_enigo,
-        )
+        paste_with_clipboard(|c| c.set_html(html, Some(alt_text)), paste_chord_enigo)
     }
 
     fn paste_image(&self, path: &str) -> DomainResult<()> {
         let image = clip_image(path)?;
-        paste_with_clipboard(
-            |c| c.set_image(image),
-            paste_chord_enigo,
-        )
+        paste_with_clipboard(|c| c.set_image(image), paste_chord_enigo)
     }
 
     fn paste_text(&self, text: &str) -> DomainResult<()> {
-        paste_with_clipboard(
-            |c| c.set_text(text),
-            paste_chord_enigo,
-        )
+        paste_with_clipboard(|c| c.set_text(text), paste_chord_enigo)
     }
 
     fn copy_selection(&self) -> DomainResult<()> {
@@ -241,8 +232,7 @@ impl std::ops::DerefMut for EnigoHandle {
 /// process-global instance, lock-guarded per operation (injection sites are
 /// short and never nest).
 pub(crate) fn enigo() -> Result<EnigoHandle, DomainError> {
-    static ENIGO: std::sync::OnceLock<std::sync::Mutex<Option<Enigo>>> =
-        std::sync::OnceLock::new();
+    static ENIGO: std::sync::OnceLock<std::sync::Mutex<Option<Enigo>>> = std::sync::OnceLock::new();
     let cell = ENIGO.get_or_init(|| std::sync::Mutex::new(None));
     let mut guard = cell.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
@@ -446,11 +436,14 @@ pub fn deliver_chunks(
         // Bound the retained delivery: repeat-last-output exists for text snippets,
         // not multi-MB documents — skipping huge expansions keeps the static from
         // pinning arbitrary output forever.
-        let total: usize = chunks.iter().map(|c| match c {
-            OutChunk::Text(t) => t.len(),
-            OutChunk::Image(p) => p.len(),
-            _ => 0,
-        }).sum();
+        let total: usize = chunks
+            .iter()
+            .map(|c| match c {
+                OutChunk::Text(t) => t.len(),
+                OutChunk::Image(p) => p.len(),
+                _ => 0,
+            })
+            .sum();
         if let Ok(mut g) = LAST_DELIVERY.lock() {
             if total <= LAST_DELIVERY_MAX {
                 *g = Some((content_type, chunks.to_vec()));
@@ -463,7 +456,9 @@ pub fn deliver_chunks(
         // in its place — the headline "nothing happened" failure. Unconditional
         // stderr (like the other real-failure sites) plus the debug facility; the
         // expansion caller still gets the Err for its own surface.
-        crate::log_error(&format!("injection failed — abbreviation erased, nothing typed: {e}"));
+        crate::log_error(&format!(
+            "injection failed — abbreviation erased, nothing typed: {e}"
+        ));
         crate::debug_log(&format!("deliver_chunks failed: {e}"));
     }
     result

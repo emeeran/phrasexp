@@ -131,7 +131,11 @@ pub(crate) fn log_error(msg: &str) {
         let _ = std::fs::rename(path, path.with_extension("log.old"));
     }
     use std::io::Write;
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let _ = writeln!(f, "{} {msg}", chrono::Utc::now().to_rfc3339());
     }
 }
@@ -420,10 +424,7 @@ fn inject_phrase_by_id(app: &tauri::AppHandle, id: &str) {
     if let Ok(phrase) = state.db.get_active_phrase(id) {
         // Global expansion exclusion applies to explicit hotkeys too — a disabled
         // window (password manager, terminal) stays disabled for all autotext output.
-        if triggers::autotext::title_excluded(
-            &state.current_app,
-            &state.autotext_exclude_apps,
-        ) {
+        if triggers::autotext::title_excluded(&state.current_app, &state.autotext_exclude_apps) {
             return;
         }
         // Respect app scope.
@@ -435,10 +436,11 @@ fn inject_phrase_by_id(app: &tauri::AppHandle, id: &str) {
         if !active {
             return;
         }
-        if let Ok(chunks) = tauri::async_runtime::block_on(state.db.expand_chunks_for_delivery(
-            &phrase,
-            &std::collections::HashMap::new(),
-        )) {
+        if let Ok(chunks) = tauri::async_runtime::block_on(
+            state
+                .db
+                .expand_chunks_for_delivery(&phrase, &std::collections::HashMap::new()),
+        ) {
             deliver_from_hotkey(app, phrase.content_type, chunks);
         }
     }

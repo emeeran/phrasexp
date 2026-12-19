@@ -846,9 +846,7 @@ impl Phrase {
             matches!(
                 seg,
                 Segment::Macro {
-                    macro_value: Macro::Shell { .. }
-                        | Macro::File { .. }
-                        | Macro::Env { .. }
+                    macro_value: Macro::Shell { .. } | Macro::File { .. } | Macro::Env { .. }
                 }
             )
         })
@@ -1202,7 +1200,10 @@ mod ai_action_tests {
                 .find(|(bid, _, _)| *bid == id)
                 .unwrap_or_else(|| panic!("revamp of unknown builtin {id}"));
             assert_eq!(builtin.1, name, "{id}: revamp name drifted from builtin");
-            assert_eq!(builtin.2, template, "{id}: revamp template drifted from builtin");
+            assert_eq!(
+                builtin.2, template,
+                "{id}: revamp template drifted from builtin"
+            );
             assert!(
                 !olds.contains(&template),
                 "{id}: a pre-revamp template equals the current one"
@@ -1303,13 +1304,25 @@ mod tests {
             deleted_at: None,
             tags: Vec::new(),
         };
-        assert!(mk(Macro::Shell { command: "ls".into() }).has_untrusted_macros());
-        assert!(mk(Macro::File { path: "/etc/x".into() }).has_untrusted_macros());
+        assert!(mk(Macro::Shell {
+            command: "ls".into()
+        })
+        .has_untrusted_macros());
+        assert!(mk(Macro::File {
+            path: "/etc/x".into()
+        })
+        .has_untrusted_macros());
         assert!(mk(Macro::Env { var: "HOME".into() }).has_untrusted_macros());
         // Safe macros must NOT be flagged (Nested/Clipboard/etc. stay importable).
-        assert!(!mk(Macro::Nested { phrase_id: "x".into() }).has_untrusted_macros());
+        assert!(!mk(Macro::Nested {
+            phrase_id: "x".into()
+        })
+        .has_untrusted_macros());
         assert!(!mk(Macro::Clipboard).has_untrusted_macros());
-        assert!(!mk(Macro::DateTime { format: "%Y".into() }).has_untrusted_macros());
+        assert!(!mk(Macro::DateTime {
+            format: "%Y".into()
+        })
+        .has_untrusted_macros());
     }
 
     #[test]

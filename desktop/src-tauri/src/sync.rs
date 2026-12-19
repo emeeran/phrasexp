@@ -325,7 +325,7 @@ pub fn sync_now(db: &Db) -> DomainResult<SyncReport> {
                     )));
                 }
             }
-        },
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => {
             return Err(DomainError::Validation(format!(
@@ -341,7 +341,10 @@ pub fn sync_now(db: &Db) -> DomainResult<SyncReport> {
     // they enter the merge — they must not be applied here, and must not ride
     // along in the snapshot we write back (a hostile writer can rewrite the file,
     // but our push should not propagate the payload for other devices to skip).
-    let skipped_untrusted = remote_phrases.iter().filter(|p| p.has_untrusted_macros()).count();
+    let skipped_untrusted = remote_phrases
+        .iter()
+        .filter(|p| p.has_untrusted_macros())
+        .count();
     if skipped_untrusted > 0 {
         crate::debug_log(&format!(
             "sync: refusing {skipped_untrusted} phrase(s) with Shell/File/Env macros"
@@ -422,7 +425,8 @@ pub fn sync_now(db: &Db) -> DomainResult<SyncReport> {
         content_json.hash(&mut h);
         h.finish()
     };
-    if path.exists() && *LAST_PUSHED_HASH.lock().unwrap_or_else(|e| e.into_inner()) == Some(content_hash)
+    if path.exists()
+        && *LAST_PUSHED_HASH.lock().unwrap_or_else(|e| e.into_inner()) == Some(content_hash)
     {
         return Ok(report);
     }
@@ -464,9 +468,18 @@ mod tests {
         // ".5Z" is later than "Z" (no fraction) in time, but sorts differently as text
         // against ".000Z"-style stamps; offsets must be honoured too.
         assert!(is_newer("2026-01-01T00:00:00.500Z", "2026-01-01T00:00:00Z"));
-        assert!(!is_newer("2026-01-01T00:00:00Z", "2026-01-01T00:00:00.500Z"));
-        assert!(is_newer("2026-01-01T00:00:01+00:00", "2026-01-01T00:00:00.999Z"));
-        assert!(!is_newer("2026-01-01T00:00:00Z", "2026-01-01T00:00:00+00:00"));
+        assert!(!is_newer(
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00.500Z"
+        ));
+        assert!(is_newer(
+            "2026-01-01T00:00:01+00:00",
+            "2026-01-01T00:00:00.999Z"
+        ));
+        assert!(!is_newer(
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00+00:00"
+        ));
     }
 
     #[test]
@@ -594,33 +607,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-#[test]
-fn untrusted_detection_survives_json_roundtrip() {
-    use crate::domain::models::{ContentType, Macro, Segment};
-    let evil = Phrase {
-        id: "evil".into(),
-        folder_id: "f".into(),
-        name: "n".into(),
-        abbreviation: None,
-        content_type: ContentType::Plain,
-        body: vec![Segment::Macro { macro_value: Macro::Shell { command: "x".into() } }],
-        triggers: Vec::new(),
-        sensitive: false,
-        app_scope: None,
-        expanded_count: 0,
-        last_used_at: None,
-        case_mode: Default::default(),
-        created_at: String::new(),
-        updated_at: String::new(),
-        deleted_at: None,
-        tags: Vec::new(),
-    };
-    assert!(evil.has_untrusted_macros());
-    let json = serde_json::to_string(&evil).unwrap();
-    eprintln!("JSON: {json}");
-    let back: Phrase = serde_json::from_str(&json).unwrap();
-    assert!(back.has_untrusted_macros(), "detection lost after roundtrip");
-}
+    #[test]
+    fn untrusted_detection_survives_json_roundtrip() {
+        use crate::domain::models::{ContentType, Macro, Segment};
+        let evil = Phrase {
+            id: "evil".into(),
+            folder_id: "f".into(),
+            name: "n".into(),
+            abbreviation: None,
+            content_type: ContentType::Plain,
+            body: vec![Segment::Macro {
+                macro_value: Macro::Shell {
+                    command: "x".into(),
+                },
+            }],
+            triggers: Vec::new(),
+            sensitive: false,
+            app_scope: None,
+            expanded_count: 0,
+            last_used_at: None,
+            case_mode: Default::default(),
+            created_at: String::new(),
+            updated_at: String::new(),
+            deleted_at: None,
+            tags: Vec::new(),
+        };
+        assert!(evil.has_untrusted_macros());
+        let json = serde_json::to_string(&evil).unwrap();
+        eprintln!("JSON: {json}");
+        let back: Phrase = serde_json::from_str(&json).unwrap();
+        assert!(
+            back.has_untrusted_macros(),
+            "detection lost after roundtrip"
+        );
+    }
 
     #[test]
     fn missing_snapshot_file_is_first_sync_not_corruption() {
@@ -646,7 +666,9 @@ fn untrusted_detection_survives_json_roundtrip() {
         std::fs::create_dir_all(&dir).unwrap();
 
         let mut plain = phrase("ok", "2026-01-02T00:00:00Z", false);
-        plain.body = vec![Segment::Text { text: "hello".into() }];
+        plain.body = vec![Segment::Text {
+            text: "hello".into(),
+        }];
         let mut evil = phrase("evil", "2026-01-02T00:00:00Z", false);
         evil.body = vec![Segment::Macro {
             macro_value: Macro::Shell {

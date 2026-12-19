@@ -628,8 +628,12 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                     // Tier 1D: undo the last spellcheck correction on the first Left arrow after it.
                     // (Backspace is left as normal editing.)
                     if key == Key::LeftArrow {
-                        let fresh = undo_armed_at.take().is_some_and(|t| t.elapsed() < UNDO_WINDOW);
-                        if let Some((ref orig, ref corrected)) = last_correction.clone().filter(|_| fresh) {
+                        let fresh = undo_armed_at
+                            .take()
+                            .is_some_and(|t| t.elapsed() < UNDO_WINDOW);
+                        if let Some((ref orig, ref corrected)) =
+                            last_correction.clone().filter(|_| fresh)
+                        {
                             let erase_count = corrected.chars().count() + 1;
                             let orig_owned = orig.clone();
                             // Learn: add to ignore list so it won't be corrected again.

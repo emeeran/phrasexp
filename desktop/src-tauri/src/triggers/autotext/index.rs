@@ -209,10 +209,7 @@ impl AbbrevIndex {
         // Bulk vocab load done: compact the delete index into the flat layout.
         phrase_syms.freeze();
         let literal_len_bounds = match literals.keys().map(|k| k.len()).max() {
-            Some(max) => (
-                literals.keys().map(|k| k.len()).min().unwrap_or(max),
-                max,
-            ),
+            Some(max) => (literals.keys().map(|k| k.len()).min().unwrap_or(max), max),
             None => (0, 0),
         };
         Self {
@@ -286,7 +283,7 @@ impl AbbrevIndex {
             // dist 2 at any length (SymSpell's index caps lookups at SYMSPELL_MAX_EDIT=2),
             // Soundex fallback (up to dist 4) for ≥4 chars
             "aggressive" => (2, 2, 4, 4),
-            _ => (1, 2, 6, 3),                       // normal (default)
+            _ => (1, 2, 6, 3), // normal (default)
         };
         let mut ranked = self.rank_internal(
             word,
@@ -1063,7 +1060,10 @@ mod tests {
             "suffix matching regressed: {iterations} lookups took {elapsed:?}"
         );
         // A real match still resolves through the same path.
-        assert_eq!(idx.match_suffix("hello zzabbr1234").unwrap().0, "zzabbr1234");
+        assert_eq!(
+            idx.match_suffix("hello zzabbr1234").unwrap().0,
+            "zzabbr1234"
+        );
     }
 
     #[test]

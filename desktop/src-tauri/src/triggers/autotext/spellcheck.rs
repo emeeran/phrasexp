@@ -165,9 +165,7 @@ pub(super) fn damerau_levenshtein(a: &str, b: &str) -> usize {
         cur[0] = i;
         for j in 1..=n {
             let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
-            cur[j] = (prev1[j] + 1)
-                .min(cur[j - 1] + 1)
-                .min(prev1[j - 1] + cost);
+            cur[j] = (prev1[j] + 1).min(cur[j - 1] + 1).min(prev1[j - 1] + cost);
             // Adjacent transposition: a[i-1]↔a[i-2] matches b[j-1]↔b[j-2]
             if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
                 cur[j] = cur[j].min(prev2[j - 2] + 1);
@@ -717,7 +715,11 @@ pub(super) fn split_token(word: &str) -> Option<(&str, &str, &str)> {
 /// checkable word (URL/email/path/digits). Shared by silent and offer modes so both
 /// rank with the same context.
 pub(super) fn prev_word_core(prefix: &str) -> Option<String> {
-    let p = prefix.trim_end().rsplit(' ').next().filter(|p| !p.is_empty())?;
+    let p = prefix
+        .trim_end()
+        .rsplit(' ')
+        .next()
+        .filter(|p| !p.is_empty())?;
     split_token(p).map(|(_, core, _)| core.to_string())
 }
 
@@ -977,13 +979,22 @@ mod tests {
     #[test]
     fn empty_prefix_is_a_sentence_start_only_after_enter() {
         // Buffer emptied by Enter: start of a line → capitalize.
-        assert_eq!(capitalize_if_needed("red", "", true, true), Some("Red".into()));
-        assert_eq!(capitalize_if_needed("red", "  ", true, true), Some("Red".into()));
+        assert_eq!(
+            capitalize_if_needed("red", "", true, true),
+            Some("Red".into())
+        );
+        assert_eq!(
+            capitalize_if_needed("red", "  ", true, true),
+            Some("Red".into())
+        );
         // Emptied by an expansion / arrows / startup: unknown context → leave it.
         assert_eq!(capitalize_if_needed("red", "", true, false), None);
         assert_eq!(capitalize_if_needed("red", " ", true, false), None);
         // An in-buffer sentence end still capitalizes either way.
-        assert_eq!(capitalize_if_needed("red", "Hi. ", true, false), Some("Red".into()));
+        assert_eq!(
+            capitalize_if_needed("red", "Hi. ", true, false),
+            Some("Red".into())
+        );
     }
 
     #[test]

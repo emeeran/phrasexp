@@ -193,7 +193,10 @@ mod tests {
             param_tokens("{a} {a} {clipboard} {selection} {b}"),
             vec!["a", "b"]
         );
-        assert_eq!(param_tokens("Fix grammar:\n{clipboard}"), Vec::<String>::new());
+        assert_eq!(
+            param_tokens("Fix grammar:\n{clipboard}"),
+            Vec::<String>::new()
+        );
         // Unclosed brace stops the scan.
         assert_eq!(param_tokens("x {ok} and {"), vec!["ok".to_string()]);
     }
@@ -209,7 +212,13 @@ mod tests {
             "long text",
             &params,
         );
-        assert_eq!(out, format!("Summarize in 30 words as bullet points:\n{}", w("long text")));
+        assert_eq!(
+            out,
+            format!(
+                "Summarize in 30 words as bullet points:\n{}",
+                w("long text")
+            )
+        );
         // One answered, one not: the answered one substitutes, the other stays literal.
         let half = HashMap::from([("length".into(), "30 words".to_string())]);
         let out = substitute_template("{length} as {format}", "s", &half);
@@ -222,15 +231,29 @@ mod tests {
         let blank = HashMap::from([("length".into(), "  ".to_string())]);
         assert!(required_params("Summarize {length}:", Some(&blank)).is_err());
         let ok = HashMap::from([("length".into(), "30 words".to_string())]);
-        assert_eq!(required_params("Summarize {length}:", Some(&ok)).unwrap(), ok);
+        assert_eq!(
+            required_params("Summarize {length}:", Some(&ok)).unwrap(),
+            ok
+        );
         // Multi-token: all must be answered.
         assert!(required_params("{a} and {b}", Some(&ok)).is_err());
-        let both = HashMap::from([("a".into(), "1".to_string()), ("b".into(), "2 ".to_string())]);
-        assert_eq!(required_params("{a} and {b}", Some(&both)).unwrap()["b"], "2");
+        let both = HashMap::from([
+            ("a".into(), "1".to_string()),
+            ("b".into(), "2 ".to_string()),
+        ]);
+        assert_eq!(
+            required_params("{a} and {b}", Some(&both)).unwrap()["b"],
+            "2"
+        );
         // No placeholder → empty map passes.
-        assert!(required_params("Fix:\n{clipboard}", None).unwrap().is_empty());
+        assert!(required_params("Fix:\n{clipboard}", None)
+            .unwrap()
+            .is_empty());
         // Extra keys (other inputform fields) are ignored, not echoed back.
-        let extra = HashMap::from([("length".into(), "5".to_string()), ("name".into(), "x".to_string())]);
+        let extra = HashMap::from([
+            ("length".into(), "5".to_string()),
+            ("name".into(), "x".to_string()),
+        ]);
         assert_eq!(required_params("{length}", Some(&extra)).unwrap().len(), 1);
     }
 

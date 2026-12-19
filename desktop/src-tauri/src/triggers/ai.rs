@@ -52,9 +52,9 @@ pub(crate) const REFUSAL_PREFIX: &str = "AI error:";
 /// so no caller pastes it as text (popup Replace, `{ai}` macros, sentence review).
 fn refusal_error(out: &str) -> Option<DomainError> {
     let first = out.trim_start().lines().next()?;
-    first.starts_with(REFUSAL_PREFIX).then(|| {
-        DomainError::Validation(crate::domain::truncate(first.trim(), 200))
-    })
+    first
+        .starts_with(REFUSAL_PREFIX)
+        .then(|| DomainError::Validation(crate::domain::truncate(first.trim(), 200)))
 }
 
 /// One system message — brand voice first, the output contract last — then the
@@ -128,10 +128,7 @@ pub(crate) fn sanitize_completion(text: &str) -> String {
 /// HTTP statuses worth an automatic retry: rate limits and transient provider
 /// failures. Client errors (401/404/413) are deterministic — retrying burns time.
 fn retryable(status: reqwest::StatusCode) -> bool {
-    matches!(
-        status.as_u16(),
-        429 | 500 | 502 | 503 | 504
-    )
+    matches!(status.as_u16(), 429 | 500 | 502 | 503 | 504)
 }
 
 /// Backoff before retry `attempt` (1-based): ~700ms, ~1.4s — quick enough to stay
@@ -149,7 +146,8 @@ async fn backoff_delay(attempt: u32, retry_after: Option<f64>) {
 /// stall (or panic) when invoked from a Tauri async command. Callers bridge via
 /// `tauri::async_runtime::block_on` where they are themselves synchronous.
 pub async fn complete(settings: &Settings, prompt: &str) -> DomainResult<String> {
-    let resp = start_completion(settings, prompt, false, std::time::Duration::from_secs(90)).await?;
+    let resp =
+        start_completion(settings, prompt, false, std::time::Duration::from_secs(90)).await?;
     let status = resp.status();
     // Read as text first so a non-JSON error body (proxy HTML, plain text) can be
     // surfaced verbatim instead of turning into a parse error.
@@ -190,7 +188,8 @@ pub async fn complete_stream<F: for<'a> FnMut(&'a str)>(
     cancel: &AtomicBool,
     mut on_delta: F,
 ) -> DomainResult<String> {
-    let resp = start_completion(settings, prompt, true, std::time::Duration::from_secs(300)).await?;
+    let resp =
+        start_completion(settings, prompt, true, std::time::Duration::from_secs(300)).await?;
     let status = resp.status();
     if !status.is_success() {
         // Read as text so a non-JSON error body surfaces verbatim (same as `complete`).
@@ -777,7 +776,10 @@ mod tests {
     fn rate_limit_is_retried_then_succeeds() {
         let ok_body = r#"{"choices":[{"message":{"content":"recovered"}}]}"#;
         let base = spawn_scripted_server(&[
-            ("HTTP/1.1 429 Too Many Requests", r#"{"error":{"message":"slow down"}}"#),
+            (
+                "HTTP/1.1 429 Too Many Requests",
+                r#"{"error":{"message":"slow down"}}"#,
+            ),
             ("HTTP/1.1 503 Service Unavailable", "<html>down</html>"),
             ("HTTP/1.1 200 OK", ok_body),
         ]);
@@ -827,9 +829,7 @@ mod tests {
     #[test]
     fn sse_finish_reason_is_parsed() {
         assert_eq!(
-            parse_sse_finish_reason(
-                r#"data: {"choices":[{"delta":{},"finish_reason":"length"}]}"#
-            ),
+            parse_sse_finish_reason(r#"data: {"choices":[{"delta":{},"finish_reason":"length"}]}"#),
             Some("length".into())
         );
         assert_eq!(
