@@ -23,13 +23,20 @@ use super::spellcheck::{
 /// immediate ones. Shared by `match_suffix`/`match_delayed`.
 /// `len_bounds` = (min, max) literal abbreviation lengths in bytes — both 0 when
 /// the table is empty (the loop then never runs).
+///
+/// Matching is case-insensitive with exact case preferred: a slice that isn't an
+/// exact key but contains uppercase falls back to `lower_to_abbr` (lowercased
+/// abbreviation → configured abbreviation), so `BR,` fires `br,`. Returns the
+/// TYPED text (what's on screen: erase count, case adaptation) and the ids.
 fn best_literal_suffix<'a>(
     literals: &'a HashMap<String, Vec<String>>,
+    lower_to_abbr: &HashMap<String, String>,
+    has_cased: bool,
     delayed: &std::collections::HashSet<String>,
     len_bounds: (usize, usize),
     buffer: &str,
     delayed_only: bool,
-) -> Option<(&'a str, &'a Vec<String>)> {
+) -> Option<(String, &'a Vec<String>)> {
     let (min_len, max_len) = len_bounds;
     if min_len == 0 || buffer.len() < min_len {
         return None;
@@ -39,13 +46,26 @@ fn best_literal_suffix<'a>(
         // Byte slices must land on char boundaries — skip lengths that don't.
         if buffer.is_char_boundary(buffer.len() - len) {
             let start = buffer.len() - len;
-            if let Some((abbr, ids)) = literals.get_key_value(&buffer[start..]) {
+            let typed = &buffer[start..];
+            let hit = literals.get_key_value(typed).or_else(|| {
+                // Case-insensitive fallback, only when there's case to fold: uppercase
+                // typed, or some abbreviation configured with uppercase (`lower_to_abbr`
+                // then holds a non-identity entry). Plain lowercase typing against
+                // lowercase abbreviations never allocates here.
+                if !(typed.chars().any(char::is_uppercase) || has_cased) {
+                    return None;
+                }
+                lower_to_abbr
+                    .get(&typed.to_lowercase())
+                    .and_then(|a| literals.get_key_value(a))
+            });
+            if let Some((abbr, ids)) = hit {
                 // Delimiter-mode abbreviations are whole words: the char before must be a
                 // word boundary, so `i` fires on "i " but not on "hi ".
                 if delayed.contains(abbr) == delayed_only
                     && (!delayed_only || at_word_start(buffer, start))
                 {
-                    return Some((abbr.as_str(), ids));
+                    return Some((typed.to_string(), ids));
                 }
             }
         }
@@ -77,7 +97,12 @@ pub struct AbbrevIndex {
     /// (min, max) literal abbreviation length in bytes — bounds the suffix-walk
     /// window in `best_literal_suffix`. Both 0 when `literals` is empty.
     literal_len_bounds: (usize, usize),
-    literal_lower: std::collections::HashSet<String>,
+    /// Lowercased literal abbreviation → configured abbreviation: case-insensitive
+    /// matching, and the spellcheck "never correct an abbreviation" guard.
+    literal_lower: HashMap<String, String>,
+    /// Some literal abbreviation contains uppercase (enables the case-insensitive
+    /// fallback for lowercase typing too).
+    has_cased_abbr: bool,
     /// Literal abbreviations configured to fire only after a delimiter (1.4).
     /// They are excluded from immediate matching; the listener parks them as
     /// pending and fires on the delimiter key.
@@ -110,8 +135,7 @@ impl AbbrevIndex {
         // Lowercased abbreviation set — the spellcheck "never correct an abbreviation"
         // guard is a single `contains` instead of a per-keystroke scan with an
         // allocation per abbreviation.
-        let mut literal_lower: std::collections::HashSet<String> =
-            std::collections::HashSet::new();
+        let mut literal_lower: HashMap<String, String> = HashMap::new();
         for p in phrases {
             let is_regex = p
                 .triggers
@@ -135,7 +159,12 @@ impl AbbrevIndex {
                 }
             } else {
                 literals.entry(abbr.clone()).or_default().push(p.id.clone());
-                literal_lower.insert(abbr.to_lowercase());
+                // Two abbreviations differing only in case: the all-lowercase one
+                // takes the fallback (exact-case typing still reaches either).
+                let lower = abbr.to_lowercase();
+                if *abbr == lower || !literal_lower.contains_key(&lower) {
+                    literal_lower.insert(lower, abbr.clone());
+                }
                 if delayed {
                     delayed_set.insert(abbr.clone());
                 }
@@ -189,6 +218,7 @@ impl AbbrevIndex {
         Self {
             literals,
             literal_len_bounds,
+            has_cased_abbr: literal_lower.iter().any(|(l, a)| l != a),
             literal_lower,
             delayed: delayed_set,
             regexes,
@@ -214,12 +244,14 @@ impl AbbrevIndex {
     pub fn match_delayed(&self, buffer: &str) -> Option<(String, Vec<String>)> {
         best_literal_suffix(
             &self.literals,
+            &self.literal_lower,
+            self.has_cased_abbr,
             &self.delayed,
             self.literal_len_bounds,
             buffer,
             true,
         )
-        .map(|(a, ids)| (a.to_string(), ids.clone()))
+        .map(|(a, ids)| (a, ids.clone()))
     }
 
     /// Wrapper that reads the aggressiveness mode and returns the single best correction.
@@ -295,7 +327,7 @@ impl AbbrevIndex {
             return Vec::new();
         }
         // Never "correct" a registered abbreviation (it's a deliberate trigger).
-        if self.literal_lower.contains(&lower) {
+        if self.literal_lower.contains_key(&lower) {
             return Vec::new();
         }
         let word_len = lower.chars().count();
@@ -422,12 +454,14 @@ impl AbbrevIndex {
     pub fn match_suffix(&self, buffer: &str) -> Option<(String, Vec<String>)> {
         if let Some((a, ids)) = best_literal_suffix(
             &self.literals,
+            &self.literal_lower,
+            self.has_cased_abbr,
             &self.delayed,
             self.literal_len_bounds,
             buffer,
             false,
         ) {
-            return Some((a.to_string(), ids.clone()));
+            return Some((a, ids.clone()));
         }
 
         // Regexes: trigger when a match ends at the buffer's end.
@@ -538,6 +572,30 @@ mod tests {
         assert_eq!(idx.match_suffix("hello br,").unwrap().0, "br,");
         assert_eq!(idx.match_suffix("xxsig").unwrap().0, "sig");
         assert!(idx.match_suffix("nomatch").is_none());
+    }
+
+    #[test]
+    fn suffix_match_is_case_insensitive_and_returns_typed_text() {
+        let x = || vec![Segment::Text { text: "x".into() }];
+        let idx = AbbrevIndex::from_phrases(&[phrase("p1", Some("br,"), x())]);
+        // Typed case is returned (drives case adaptation + erase), ids are the phrase's.
+        assert_eq!(idx.match_suffix("hi br,").unwrap().0, "br,");
+        let (typed, ids) = idx.match_suffix("hi Br,").unwrap();
+        assert_eq!((typed.as_str(), ids), ("Br,", vec!["p1".to_string()]));
+        assert_eq!(idx.match_suffix("BR,").unwrap().0, "BR,");
+
+        // A mixed-case abbreviation also fires on lowercase typing.
+        let cased = AbbrevIndex::from_phrases(&[phrase("p1", Some("Sig"), x())]);
+        assert_eq!(cased.match_suffix("sig").unwrap().0, "sig");
+
+        // Exact case wins when two abbreviations differ only in case.
+        let both = AbbrevIndex::from_phrases(&[
+            phrase("lo", Some("btw"), x()),
+            phrase("up", Some("BTW"), x()),
+        ]);
+        assert_eq!(both.match_suffix("BTW").unwrap().1, vec!["up".to_string()]);
+        assert_eq!(both.match_suffix("btw").unwrap().1, vec!["lo".to_string()]);
+        assert_eq!(both.match_suffix("Btw").unwrap().1, vec!["lo".to_string()]);
     }
 
     #[test]
