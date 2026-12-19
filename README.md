@@ -1,9 +1,11 @@
 # PhraseXp
 
-![PhraseXp](media/phrasexp_brand.png)
+<p align="center">
+  <img src="media/phrasexp_logo_teal.png" alt="PhraseXp" width="320">
+</p>
 
 **A fast, keyboard-first text expander and productivity tool for developers.**
-**Current version: 1.10.2.**
+**Current version: 1.10.7.**
 
 PhraseXp is a cross-platform text expansion tool built with **Rust, Tauri 2, and Svelte**.
 
