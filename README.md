@@ -5,7 +5,7 @@
 </p>
 
 **A fast, keyboard-first text expander and productivity tool for developers.**
-**Current version: 1.10.7.**
+**Current version: 1.10.8.**
 
 PhraseXp is a cross-platform text expansion tool built with **Rust, Tauri 2, and Svelte**.
 
