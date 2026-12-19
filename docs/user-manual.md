@@ -858,7 +858,7 @@ Punctuation around a word is preserved, contractions are dictionary entries
 |---|---|
 | **Conservative** | Edit distance 1 only, no phonetic fallback. |
 | **Normal** | Distance 1 for words of up to 4 characters, distance 2 for longer words, Soundex fallback for longer words. |
-| **Aggressive** | Distance 2 for short words, distance 3 for longer words, Soundex fallback for words of 4+ characters. |
+| **Aggressive** | Distance 2 for all words, Soundex fallback for words of 4+ characters. |
 
 Higher aggressiveness catches more typos but risks unwanted corrections.
 

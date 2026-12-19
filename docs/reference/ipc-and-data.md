@@ -62,7 +62,6 @@ The frontend helper `errMsg(e)` extracts `message` for toasts.
 | Clipboard | `list_clipboard`, `add_clipboard`, `clear_clipboard` |
 | Database | `reset_database`, `folder_counts` |
 | AI | `test_ai`, `list_ai_models`, `list_ai_actions`, `save_ai_action`, `delete_ai_action`, `run_ai_action`, `ai_decide`, `ai_cancel`, `ai_variations` |
-| Citations | `fetch_citation_metadata`, `format_citation` |
 | Sync | `sync_now`, `sync_set_dir`, `sync_set_passphrase`, `sync_status` |
 | Export | `export_library`, `export_espanso`, `export_textexpander_csv`, `export_csv` |
 | Import | `import_csv`, `import_ahk`, `import_atext`, `import_textexpander`, `import_espanso`, `import_json` |
@@ -393,28 +392,8 @@ tokens known to the UI: `{language}`, `{length}`, `{format}`, `{mode}`.
 
 ## 9. Citations
 
-### `fetch_citation_metadata(source: string) → CiteMeta`
-
-Looks up a DOI, URL, or title on Crossref. Empty source is a validation error.
-
-```ts
-interface CiteMeta {
-  authors: { family: string; given: string }[];
-  title: string;
-  container: string;
-  publisher: string;
-  year: number | null;
-  volume: string;
-  issue: string;
-  pages: string;
-  doi: string;
-  url: string;
-}
-```
-
-### `format_citation(meta: CiteMeta, style: string) → string`
-
-`style` is `apa` (default), `mla`, or `chicago`. Pure formatting; no network.
+No IPC commands: the `{cite}` macro looks up (Crossref) and formats (`apa`, `mla`,
+`chicago`) citation metadata Rust-side at expansion time — see `domain/citation.rs`.
 
 ---
 

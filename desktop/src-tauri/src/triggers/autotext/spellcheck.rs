@@ -124,11 +124,7 @@ pub(super) fn soundex(s: &str) -> String {
                 break;
             }
         }
-        if d != '0' {
-            last_digit = d;
-        } else {
-            last_digit = '0';
-        }
+        last_digit = d;
     }
     while result.len() < 4 {
         result.push('0');
@@ -207,6 +203,15 @@ pub(super) struct BaselineIndex {
     pub(super) extra: std::collections::HashSet<String>,
     /// soundex code → indices into `syms.words` (no duplicated word strings).
     pub(super) soundex: HashMap<String, Vec<u32>>,
+}
+
+/// Build the baseline spellcheck index on a background thread, so the first
+/// checked word doesn't pay the ~1M-row build on the key-listener thread.
+/// Idempotent (OnceLock); a key-thread caller arriving mid-build just waits.
+pub fn warm_spellcheck() {
+    std::thread::spawn(|| {
+        let _ = baseline_index();
+    });
 }
 
 pub(super) fn baseline_index() -> &'static BaselineIndex {
@@ -415,6 +420,7 @@ impl SymSpell {
         if self.pending.is_empty() {
             return;
         }
+        let had_prev = self.frozen.is_some();
         let mut frozen = self.frozen.take().unwrap_or(FrozenDeletes {
             entries: Vec::new(),
             table: Vec::new(),
@@ -443,8 +449,10 @@ impl SymSpell {
         }
         // Fold the new rows into any previous freeze (the app never adds after
         // freezing; this exists for API completeness) by merging duplicate-hash
-        // rows into covering spans (see FrozenDeletes docs).
-        if !frozen.table.is_empty() {
+        // rows into covering spans (see FrozenDeletes docs). A first freeze is
+        // already sorted with distinct hashes (built from sorted runs), so the
+        // extra pass — and its table-sized allocation — is skipped.
+        if had_prev && !frozen.table.is_empty() {
             frozen.table.sort_unstable_by_key(|r| r.0);
             let mut merged: Vec<(u64, u32, u32)> = Vec::with_capacity(frozen.table.len());
             for &(h, s, l) in &frozen.table {
@@ -704,6 +712,15 @@ pub(super) fn split_token(word: &str) -> Option<(&str, &str, &str)> {
     Some((lead, core, trailing))
 }
 
+/// Previous word before the current one (for bigram context ranking), stripped of
+/// its own punctuation wrappers. None when there is no previous word or it isn't a
+/// checkable word (URL/email/path/digits). Shared by silent and offer modes so both
+/// rank with the same context.
+pub(super) fn prev_word_core(prefix: &str) -> Option<String> {
+    let p = prefix.trim_end().rsplit(' ').next().filter(|p| !p.is_empty())?;
+    split_token(p).map(|(_, core, _)| core.to_string())
+}
+
 /// On a word boundary (space): try fuzzy spell correction, then a capitalization pass
 /// (sentence-initial capitalization). Returns Some((original_core, corrected)) if a
 /// correction was applied, None otherwise. `learned` receives (typo, correction) pairs
@@ -739,15 +756,7 @@ pub(super) fn maybe_correct(
         .map(|g| g.contains(&lower))
         .unwrap_or(false);
 
-    // Previous word in the buffer (for bigram context ranking). Stripped of its own
-    // punctuation wrappers; skipped when the buffer is empty before this word.
-    let prev_word = prefix
-        .trim_end()
-        .rsplit(' ')
-        .next()
-        .map(|p| p.to_string())
-        .filter(|p| !p.is_empty())
-        .and_then(|p| split_token(&p).map(|(_, core, _)| core.to_string()));
+    let prev_word = prev_word_core(prefix);
 
     // 0) Learned corrections: exact-match first — this is the habitual-typo fast path.
     //    Rechecked against the current ignore list (an undone correction also unlearns).

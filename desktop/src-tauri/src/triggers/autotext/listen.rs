@@ -487,6 +487,17 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
             // Skip our own injected keystrokes (enigo/XTest re-enters the listener), and
             // timestamp each echo so the injection worker knows when they've drained.
             if inj_flag.load(Ordering::SeqCst) {
+                // A physical modifier released during an injection window must still be
+                // tracked, or shift/ctrl/alt/meta stay stuck "held" afterwards (mis-mapped
+                // chars, or every key dropped as a shortcut). Echoed presses stay ignored.
+                if let EventType::KeyRelease(k) = event.event_type {
+                    if is_modifier(k) {
+                        track_modifier(k, false, &mut shift, &mut ctrl, &mut alt, &mut meta);
+                        if !shift && !ctrl && !alt && !meta {
+                            CHORD_MODS_HELD.store(false, Ordering::SeqCst);
+                        }
+                    }
+                }
                 if let EventType::KeyPress(k) = event.event_type {
                     if crate::debug_enabled() {
                         crate::debug_log(&format!("suppressed (injecting): {k:?}"));
@@ -606,7 +617,13 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                         return;
                     }
                     if ctrl || alt || meta {
-                        return; // part of a keyboard shortcut, not typing
+                        // Part of a keyboard shortcut, not typing. Shortcuts like
+                        // Ctrl+Backspace / Ctrl+V / Ctrl+Z change the text in ways the
+                        // buffer can't model, so it is no longer a reliable suffix.
+                        buffer.clear();
+                        pending = None;
+                        line_start = false;
+                        return;
                     }
                     // Tier 1D: undo the last spellcheck correction on the first Left arrow after it.
                     // (Backspace is left as normal editing.)
@@ -782,12 +799,9 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                             .ok()
                                             .map(|m| m.clone())
                                             .unwrap_or_else(|| "normal".to_string());
-                                        let prev = buffer[..word_start]
-                                            .trim_end()
-                                            .rsplit(' ')
-                                            .next()
-                                            .map(|p| p.to_string())
-                                            .filter(|p| !p.is_empty());
+                                        let prev = super::spellcheck::prev_word_core(
+                                            &buffer[..word_start],
+                                        );
                                         let cands = idx
                                             .lock()
                                             .ok()

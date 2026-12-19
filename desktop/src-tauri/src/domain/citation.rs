@@ -17,7 +17,7 @@ pub struct Author {
 }
 
 /// Structured citation metadata — the shared currency between the fetcher and
-/// the formatters (and the `fetch_citation_metadata` command's DTO).
+/// the formatters (used by the {cite} macro at expansion time).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CiteMeta {
     #[serde(default)]

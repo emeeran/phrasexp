@@ -28,3 +28,4 @@ mod spellcheck;
 pub use index::*;
 pub use listen::*;
 pub use offer::*;
+pub use spellcheck::warm_spellcheck;

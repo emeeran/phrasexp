@@ -62,11 +62,7 @@ impl Injector for EnigoInjector {
     fn paste_html(&self, html: &str, alt_text: &str) -> DomainResult<()> {
         paste_with_clipboard(
             |c| c.set_html(html, Some(alt_text)),
-            || {
-                let mut enigo = enigo()?;
-                paste_chord_enigo(&mut enigo)?;
-                Ok(())
-            },
+            paste_chord_enigo,
         )
     }
 
@@ -74,22 +70,14 @@ impl Injector for EnigoInjector {
         let image = clip_image(path)?;
         paste_with_clipboard(
             |c| c.set_image(image),
-            || {
-                let mut enigo = enigo()?;
-                paste_chord_enigo(&mut enigo)?;
-                Ok(())
-            },
+            paste_chord_enigo,
         )
     }
 
     fn paste_text(&self, text: &str) -> DomainResult<()> {
         paste_with_clipboard(
             |c| c.set_text(text),
-            || {
-                let mut enigo = enigo()?;
-                paste_chord_enigo(&mut enigo)?;
-                Ok(())
-            },
+            paste_chord_enigo,
         )
     }
 
@@ -133,7 +121,8 @@ fn enigo_err(e: enigo::InputError) -> crate::domain::error::DomainError {
 }
 
 /// Paste chord via enigo (XTest / Win / macOS).
-fn paste_chord_enigo(enigo: &mut Enigo) -> DomainResult<()> {
+fn paste_chord_enigo() -> DomainResult<()> {
+    let mut enigo = enigo()?;
     enigo.key(PASTE_MODIFIER, Press).map_err(enigo_err)?;
     enigo.key(Key::Unicode('v'), Press).map_err(enigo_err)?;
     enigo.key(Key::Unicode('v'), Release).map_err(enigo_err)?;
@@ -330,8 +319,16 @@ fn paste_with_clipboard(
         // Let the target app read the clipboard before the restore.
         std::thread::sleep(std::time::Duration::from_millis(CLIPBOARD_PASTE_SETTLE_MS));
     }
-    if let Some(prev) = saved {
-        let _ = clip.set_text(&prev);
+    match saved {
+        Some(prev) => {
+            let _ = clip.set_text(&prev);
+        }
+        // Nothing restorable (empty, or image/HTML already overwritten by `set`):
+        // clear, so the phrase doesn't linger on the clipboard and get recorded
+        // into clipboard history as if the user had copied it.
+        None => {
+            let _ = clip.clear();
+        }
     }
     result
 }

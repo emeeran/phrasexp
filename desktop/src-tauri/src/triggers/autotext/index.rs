@@ -251,7 +251,9 @@ impl AbbrevIndex {
     ) -> Vec<String> {
         let (max_dist_short, max_dist_long, soundex_min_len, soundex_max_dist) = match mode {
             "conservative" => (1, 1, usize::MAX, 0), // dist 1 only, no Soundex
-            "aggressive" => (2, 3, 4, 4),            // dist 3 for long words, Soundex for ≥4 chars
+            // dist 2 at any length (SymSpell's index caps lookups at SYMSPELL_MAX_EDIT=2),
+            // Soundex fallback (up to dist 4) for ≥4 chars
+            "aggressive" => (2, 2, 4, 4),
             _ => (1, 2, 6, 3),                       // normal (default)
         };
         let mut ranked = self.rank_internal(
@@ -354,7 +356,7 @@ impl AbbrevIndex {
         // Phrase-vocab words rank ahead of equally-frequent dict words via a rank bonus.
         let keys: Vec<(bool, usize, f32)> = candidates
             .iter()
-            .map(|(_, w, is_phrase)| {
+            .map(|(_, w, _)| {
                 let bigram = match prev.as_deref() {
                     Some(p) => {
                         self.phrase_bigrams.contains(&(p.to_string(), w.clone()))
@@ -367,11 +369,6 @@ impl AbbrevIndex {
                     .rank_of(w)
                     .map(|r| r as usize)
                     .unwrap_or(usize::MAX);
-                let freq = if *is_phrase {
-                    freq.saturating_sub(50_000)
-                } else {
-                    freq
-                };
                 (bigram, freq, weighted_damerau_levenshtein(&lower, w))
             })
             .collect();
@@ -453,22 +450,10 @@ impl AbbrevIndex {
 }
 
 /// The text of the last regex match that ends at the buffer's end, if any.
-/// Only the tail window is scanned: a trigger match must END at the buffer's
-/// end, so its start can't be older than the longest plausible trigger text —
-/// scanning the whole buffer per keystroke (the old `find_iter`) cost O(len)
-/// for nothing. The window comfortably covers any typed trigger; longer
-/// matches (pathological patterns) simply stop matching.
-const REGEX_WINDOW: usize = 256;
-
+/// The listener buffer is capped at `MAX_BUFFER` (64 bytes), which bounds both
+/// the per-keystroke scan and the longest regex trigger that can match.
 fn regex_suffix_match(re: &regex::Regex, buffer: &str) -> Option<String> {
-    // Smallest char-boundary index whose window stays inside REGEX_WINDOW bytes.
-    let cutoff = buffer.len().saturating_sub(REGEX_WINDOW);
-    let start = buffer
-        .char_indices()
-        .find(|(i, _)| *i >= cutoff)
-        .map(|(i, _)| i)
-        .unwrap_or(0);
-    let window = &buffer[start..];
+    let window = buffer;
     let mut found = None;
     for m in re.find_iter(window) {
         if m.end() == window.len() {

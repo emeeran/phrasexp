@@ -18,7 +18,7 @@
         <select id="sc-mode" bind:value={s.spellcheck_mode}>
           <option value="conservative">Conservative — distance 1 only</option>
           <option value="normal">Normal — distance 2 + Soundex for long words</option>
-          <option value="aggressive">Aggressive — distance 3 + Soundex for all</option>
+          <option value="aggressive">Aggressive — distance 2 + Soundex for 4+ letters</option>
         </select>
       </div>
       <div class="field">

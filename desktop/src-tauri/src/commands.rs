@@ -437,32 +437,6 @@ pub async fn ai_variations(
     Ok(vars)
 }
 
-// -- Citations -------------------------------------------------------------- //
-
-/// Look up structured citation metadata on Crossref for a DOI, URL, or raw
-/// title (free, no key; runs Rust-side so capabilities stay untouched).
-#[tauri::command]
-pub async fn fetch_citation_metadata(
-    source: String,
-) -> Result<crate::domain::citation::CiteMeta, ApiError> {
-    if source.trim().is_empty() {
-        return Err(ApiError::from(DomainError::Validation(
-            "Enter a DOI, URL, or title first".into(),
-        )));
-    }
-    Ok(crate::domain::citation::fetch_metadata(&source).await?)
-}
-
-/// Format already-fetched metadata into a house style (apa | mla | chicago) —
-/// the same pure formatter the {cite} macro uses at expansion time.
-#[tauri::command]
-pub fn format_citation(
-    meta: crate::domain::citation::CiteMeta,
-    style: String,
-) -> Result<String, ApiError> {
-    Ok(crate::domain::citation::format_citation(&meta, &style)?)
-}
-
 /// Split the variations response on `---` separators, trimming empties. Pure so tests
 /// can pin the parsing without a network. (A variation containing a literal `---`
 /// would split early — acceptable for natural-language body text.)
@@ -2054,6 +2028,9 @@ pub fn set_settings(
     state
         .spellcheck_enabled
         .store(saved.spellcheck_enabled, Ordering::Relaxed);
+    if saved.spellcheck_enabled {
+        crate::triggers::autotext::warm_spellcheck();
+    }
     state
         .case_adapt_enabled
         .store(saved.case_adapt_enabled, Ordering::Relaxed);

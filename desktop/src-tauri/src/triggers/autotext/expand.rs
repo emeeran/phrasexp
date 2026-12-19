@@ -161,12 +161,14 @@ pub(super) fn maybe_expand(
     let Some((abbr, ids)) = matched else {
         // Diagnostic: what the buffer holds when a word completes, so a mismatch between
         // typed keys and indexed abbreviations is visible instead of silent.
-        if buffer.ends_with([' ', '\n', '\t']) {
+        if crate::debug_enabled() && buffer.ends_with([' ', '\n', '\t']) {
             crate::debug_log(&format!("word done, no match: {buffer:?}"));
         }
         return;
     };
-    crate::debug_log(&format!("match {abbr:?} → {} phrase(s)", ids.len()));
+    if crate::debug_enabled() {
+        crate::debug_log(&format!("match {abbr:?} → {} phrase(s)", ids.len()));
+    }
 
     if ids.len() > 1 {
         // Multi-match: erase the typed abbreviation and surface a chooser.

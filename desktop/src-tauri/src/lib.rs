@@ -243,17 +243,8 @@ fn start_selection_ai(app: &tauri::AppHandle) {
         // Clear so a failed copy can't be mistaken for the selection.
         let _ = clip.clear();
         std::thread::sleep(std::time::Duration::from_millis(80));
-        // The user's fingers may still hold the hotkey (Ctrl+Alt): a copy sent now
-        // lands as Ctrl+Alt+C, which most apps reject. Wait — bounded — until the
-        // listener sees every chord modifier released (see CHORD_MODS_HELD).
-        {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
-            while crate::triggers::autotext::CHORD_MODS_HELD.load(Ordering::SeqCst)
-                && std::time::Instant::now() < deadline
-            {
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-        }
+        // A copy sent while Ctrl+Alt are still held lands as Ctrl+Alt+C.
+        wait_chord_mods_released();
         if let Err(e) = injector.copy_selection() {
             // The clipboard was cleared above — give the user's content back.
             if let Some(prev) = old {
@@ -262,8 +253,16 @@ fn start_selection_ai(app: &tauri::AppHandle) {
             let _ = app_h.emit("phrase-error", format!("{e}"));
             return;
         }
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let selection = clip.get_text().ok().filter(|s| !s.is_empty());
+        // The clipboard was cleared above, so the first non-empty read is the copy
+        // landing; poll rather than always paying the full 300 ms budget.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(300);
+        let selection = loop {
+            let got = clip.get_text().ok().filter(|s| !s.is_empty());
+            if got.is_some() || std::time::Instant::now() >= deadline {
+                break got;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        };
         let Some(selection) = selection else {
             if let Some(prev) = old {
                 let _ = clip.set_text(&prev);
@@ -295,10 +294,45 @@ fn start_selection_ai(app: &tauri::AppHandle) {
 /// into the focused app — for when it landed in the wrong window or is needed twice.
 /// Keeps the recording (peek, not take) so the chord can be pressed repeatedly.
 fn repeat_last_output(app: &tauri::AppHandle) {
-    let state = app.state::<AppState>();
     if let Some((content_type, chunks)) = crate::triggers::inject::last_delivery() {
-        let _ = crate::triggers::inject::deliver_chunks(&*state.injector, content_type, &chunks);
+        deliver_from_hotkey(app, content_type, chunks);
     }
+}
+
+/// Wait — bounded — until the listener sees every chord modifier released (see
+/// CHORD_MODS_HELD). The user's fingers may still hold the hotkey's Ctrl/Alt, and
+/// keys injected now would combine with them (Ctrl+Alt+<text>).
+fn wait_chord_mods_released() {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+    while crate::triggers::autotext::CHORD_MODS_HELD.load(Ordering::SeqCst)
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Deliver hotkey-triggered output (per-phrase hotkey, repeat-last-output) off the
+/// main thread, after the chord's modifiers are released, with the same echo
+/// suppression as autotext — so the injected text can't re-trigger an
+/// abbreviation or a spellcheck correction, and Delay chunks / the paste settle
+/// don't freeze the UI.
+fn deliver_from_hotkey(
+    app: &tauri::AppHandle,
+    content_type: domain::models::ContentType,
+    chunks: Vec<domain::models::OutChunk>,
+) {
+    let state = app.state::<AppState>();
+    triggers::autotext::inject_with_suppression(
+        app,
+        &state.autotext_injecting,
+        &state.autotext_last_echo,
+        move |inj| {
+            wait_chord_mods_released();
+            if let Err(e) = triggers::inject::deliver_chunks(inj, content_type, &chunks) {
+                log_error(&format!("hotkey delivery failed: {e}"));
+            }
+        },
+    );
 }
 
 /// Route a listener-detected hotkey token (see `reregister_hotkeys`). Runs on
@@ -405,11 +439,7 @@ fn inject_phrase_by_id(app: &tauri::AppHandle, id: &str) {
             &phrase,
             &std::collections::HashMap::new(),
         )) {
-            let _ = crate::triggers::inject::deliver_chunks(
-                &*state.injector,
-                phrase.content_type,
-                &chunks,
-            );
+            deliver_from_hotkey(app, phrase.content_type, chunks);
         }
     }
 }
@@ -684,6 +714,9 @@ pub fn run() {
                 settings.clipboard_max_entries,
             ));
             let spellcheck_enabled = Arc::new(AtomicBool::new(settings.spellcheck_enabled));
+            if settings.spellcheck_enabled {
+                triggers::autotext::warm_spellcheck();
+            }
             let case_adapt_enabled = Arc::new(AtomicBool::new(settings.case_adapt_enabled));
             let review_sentence = Arc::new(AtomicBool::new(settings.review_sentence));
             let typed_counter = Arc::new(AtomicU64::new(0));
@@ -906,8 +939,6 @@ pub fn run() {
             commands::ai_decide,
             commands::ai_cancel,
             commands::ai_variations,
-            commands::fetch_citation_metadata,
-            commands::format_citation,
             commands::sync_now,
             commands::sync_set_dir,
             commands::sync_set_passphrase,
