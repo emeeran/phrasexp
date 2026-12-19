@@ -279,4 +279,4 @@ If PhraseXp is useful to you, consider **starring the repository** and sharing f
 
 ## 📄 License
 
-MIT, as declared in `desktop/package.json`.
+Released under the [MIT License](LICENSE).

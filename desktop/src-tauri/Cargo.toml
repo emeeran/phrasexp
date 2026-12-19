@@ -3,6 +3,7 @@ name = "phrasexp"
 version = "1.10.7"
 description = "Lightweight local-first text expander"
 authors = ["Meeran Esmail"]
+license = "MIT"
 edition = "2021"
 
 [lib]
