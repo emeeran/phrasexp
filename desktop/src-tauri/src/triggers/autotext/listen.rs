@@ -802,7 +802,7 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                         let prev = super::spellcheck::prev_word_core(
                                             &buffer[..word_start],
                                         );
-                                        let cands = idx
+                                        let mut cands = idx
                                             .lock()
                                             .ok()
                                             .map(|i| {
@@ -815,6 +815,25 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                                                 )
                                             })
                                             .unwrap_or_default();
+                                        // A learned correction (accepted before) leads the
+                                        // list — same source silent mode applies first.
+                                        let lower_core = core.to_lowercase();
+                                        let learned = if ig_set.contains(&lower_core) {
+                                            None
+                                        } else {
+                                            lrn.lock()
+                                                .ok()
+                                                .and_then(|g| g.get(&lower_core).cloned())
+                                                .filter(|c| !c.is_empty())
+                                        };
+                                        if let Some(fixed) = learned {
+                                            let c = super::spellcheck::apply_case(core, &fixed);
+                                            if c != core {
+                                                cands.retain(|x| *x != c);
+                                                cands.insert(0, c);
+                                                cands.truncate(4);
+                                            }
+                                        }
                                         if !cands.is_empty() {
                                             // Store the raw token (incl. wrappers) so the
                                             // injector erases the full thing; surface the clean
@@ -892,6 +911,13 @@ pub fn start(shared: ListenerShared) -> AutotextHandle {
                 EventType::KeyRelease(key) => {
                     super::offer::offer_key_up(key);
                     track_modifier(key, false, &mut shift, &mut ctrl, &mut alt, &mut meta)
+                }
+                // A click may move the caret: the buffer is no longer the text before it,
+                // and a pending delimiter abbreviation no longer sits at the caret.
+                EventType::ButtonPress(_) => {
+                    buffer.clear();
+                    pending = None;
+                    line_start = false;
                 }
                 _ => {}
             }

@@ -1777,7 +1777,7 @@ pub fn apply_correction(
     };
     clear_spellcheck_offer(&state);
     // Learn-on-accept: the user chose this correction, so persist the typo→correction
-    // pair. Next occurrence corrects via exact-match (no popup, no re-ranking). `orig`
+    // pair. Next occurrence: silent mode corrects it directly; offer mode lists it first. `orig`
     // may carry punctuation wrappers ("(teh,") — learn the clean core so future
     // occurrences match regardless of wrappers.
     let core_pair = crate::triggers::autotext::learn_pair_from_offer(&orig, &corrected);

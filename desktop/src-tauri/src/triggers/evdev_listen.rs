@@ -171,15 +171,19 @@ fn open_devices() -> Option<Vec<(String, File)>> {
     Some(out)
 }
 
-/// Decode one `input_event` record. Only EV_KEY events map to anything; unknown keycodes
-/// (mouse buttons, media keys, numpad) are dropped — the listener treats them as noise,
-/// which matches rdev's Unknown-key handling downstream without clearing the buffer.
+/// Decode one `input_event` record. Only EV_KEY events map to anything. Mouse button
+/// presses (BTN_LEFT/RIGHT/MIDDLE) become `ButtonPress` — a click may move the caret, so
+/// the listener drops its typed buffer. Other unknown keycodes (media keys, numpad) are
+/// dropped as noise, which matches rdev's Unknown-key handling without clearing the buffer.
 fn decode(b: &[u8]) -> Option<EventType> {
     let type_ = u16::from_ne_bytes([b[16], b[17]]);
     let code = u16::from_ne_bytes([b[18], b[19]]);
     let value = i32::from_ne_bytes([b[20], b[21], b[22], b[23]]);
     if type_ != 1 {
         return None; // EV_KEY only
+    }
+    if (0x110..=0x112).contains(&code) {
+        return (value == 1).then_some(EventType::ButtonPress(rdev::Button::Left));
     }
     let key = map_code(code)?;
     match value {
@@ -311,6 +315,11 @@ mod tests {
         assert_eq!(decode(&rec(1, 999, 1)), None); // unmapped keycode dropped
         assert_eq!(decode(&rec(2, 30, 1)), None); // non-EV_KEY (e.g. mouse move) dropped
         assert_eq!(decode(&rec(1, 114, 1)), None); // media key dropped, buffer untouched
+        // Mouse buttons: press → ButtonPress (clears the buffer); release ignored.
+        let click = Some(EventType::ButtonPress(rdev::Button::Left));
+        assert_eq!(decode(&rec(1, 0x110, 1)), click);
+        assert_eq!(decode(&rec(1, 0x111, 1)), click);
+        assert_eq!(decode(&rec(1, 0x110, 0)), None);
     }
 
     #[test]
