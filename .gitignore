@@ -8,3 +8,6 @@ trash2review
 
 # Virtual environments
 .venv
+
+# Large media: keep out of the repo (attach to a GitHub release instead)
+media/*.mp4

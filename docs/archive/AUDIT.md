@@ -177,7 +177,7 @@ record. Suite at fix time: 174 Rust + 42 frontend, clippy `-D warnings` clean.
 
 ## Missed by pipeline, caught by blind review
 
-The context-blind reviewer (`.pipeline/blind-review.md`) independently confirmed all four
+The context-blind reviewer (`pipeline/blind-review.md`) independently confirmed all four
 blockers and the majority of High items (noted below where corroborated). These findings
 were **not** in the six-dimension audit and are logged here rather than folded in:
 
@@ -242,4 +242,4 @@ with the same cold-review question.
 - `trash2review/` — 2 superseded docs (`docs/preliminary-report.md`,
   `docs/task-list.md`) + 1 dead module (`desktop/src/lib/stores/resource.svelte.ts`),
   parked for human review; restore with `git mv` per its README.
-- `.pipeline/` — phase plans and the blind review transcript.
+- `pipeline/` — phase plans and the blind review transcript.

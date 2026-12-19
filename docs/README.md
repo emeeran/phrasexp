@@ -61,7 +61,7 @@ Repository-level documents:
 
 - [`README.md`](../README.md) — project overview and quick start.
 - [`RELEASING.md`](../RELEASING.md) — release workflow and code-signing notes.
-- [`AUDIT.md`](../AUDIT.md) — production-readiness audit (2026-11-21). It records
+- [`AUDIT.md`](archive/AUDIT.md) — production-readiness audit (2026-11-21). It records
   fixed blockers and open follow-ups; treat it as the authoritative source for
   known engineering risks rather than a general user guide.
 - [`desktop/README.md`](../desktop/README.md) — desktop-specific summary and
@@ -114,7 +114,7 @@ When changing behavior:
    events, settings, macros, or storage change.
 3. Update the [Architecture](architecture.md) document if a subsystem boundary or
    data flow changes.
-4. Update [`AUDIT.md`](../AUDIT.md) only for audit findings, not feature docs.
+4. Update [`AUDIT.md`](archive/AUDIT.md) only for audit findings, not feature docs.
 
 The existing `scope-*.md` and `task-list*.md` files are historical planning
 artifacts; they are intentionally not rewritten here.
