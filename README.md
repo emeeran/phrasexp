@@ -14,7 +14,7 @@ PhraseXp is a cross-platform text expansion tool built with **Rust, Tauri 2, and
 > and [IPC/data reference](docs/reference/ipc-and-data.md) cover the current codebase.
 > `desktop/HOW_TO_USE.md` is a historical guide kept for reference.
 
-I built it because my preferred text expander, aText Pro, didn't support Linux. After trying several alternatives, I decided to build a tool that combines the features I wanted from **aText, PhraseExpress, and Espanso**, along with developer-focused workflows such as macros, spellcheck, clipboard history, and AI-assisted editing.
+I built it because my preferred text expander, aText Pro, didn't support Linux. After trying several alternatives, I decided to build a tool that combines the features I wanted from **aText, PhraseExpress, and Espanso**, along with developer-focused workflows such as macros, spellcheck, clipboard history, and AI-assisted editing.
 
 ## ✨ Features
 
@@ -26,7 +26,7 @@ I built it because my preferred text expander, aText Pro, didn't support Linux. 
 
 - ✍️ **As-you-type spellcheck** — fuzzy ranking, learned corrections, offer mode, and per-application exclusions
 
-- 🤖 **AI integration** — use your own OpenAI, Groq, or DeepSeek API key, with editable actions, selection rewriting, and phrase variations
+- 🤖 **AI integration** — use your own OpenAI, Groq, or DeepSeek key, or any OpenAI-compatible endpoint, with editable actions, selection rewriting, and phrase variations
 
 - 📋 **Clipboard history** — quickly retrieve previous clipboard entries
 
@@ -81,18 +81,18 @@ Macros can generate dynamic content rather than simply inserting static text.
 
 ### AI Editing
 
-Transform text directly within your workflow:
+Select text anywhere and run a built-in action on it, or write your own:
 
 ```text
-Rewrite professionally
-Fix grammar
-Summarize
-Translate
-Make concise
-Generate a response
+Grammar check          Rewrite for clarity     Humanize
+Professional tone      Friendly / casual tone  Academic tone
+Shorter                Expand                  Summarize
+Active voice           Passive voice           Define
+Optimize prompt        Translate (Tamil ⇄ English)
 ```
 
-Use your own API credentials with supported providers.
+Each action has its own prompt and temperature, both editable. The same
+actions can run inside a phrase as an AI macro.
 
 ---
 
@@ -103,36 +103,37 @@ Use your own API credentials with supported providers.
 | Desktop          | Tauri 2              |
 | Backend          | Rust                 |
 | Frontend         | Svelte + Vite        |
-| Database         | SQLite / `rusqlite`  |
-| Keyboard/Input   | `enigo`, `rdev`      |
+| Database         | SQLite / `rusqlite`  |
+| Keyboard/Input   | `enigo`, `rdev`      |
 | Clipboard        | `arboard`            |
 | HTTP             | `reqwest`            |
 | Markdown         | `pulldown-cmark`     |
 | Expressions      | `meval`              |
 | Pattern matching | `regex`              |
-| Dates & IDs      | `chrono`, `uuid`     |
-| Encryption       | `aes-gcm`, `keyring` |
+| Dates & IDs      | `chrono`, `uuid`     |
+| Encryption       | `aes-gcm`, `keyring` |
 
 ---
 
 ## 💻 Installation
 
-### Prerequisites
+### Download
 
-Install the required **Rust, Node.js, and Tauri 2** tooling for your platform.
+Installers for every release are on the
+[Releases page](https://github.com/emeeran/phrasexp/releases/latest):
 
-On Linux, PhraseXp currently requires:
+| Platform | File |
+| --- | --- |
+| Ubuntu / Debian | `PhraseXp_<version>_amd64.deb` (`sudo apt install ./PhraseXp_<version>_amd64.deb`) |
+| Other Linux | `PhraseXp_<version>_amd64.AppImage` (`chmod +x`, then run it) |
+| Windows | `PhraseXp_<version>_x64-setup.exe` or `PhraseXp_<version>_x64_en-US.msi` |
+| macOS (Apple Silicon) | `PhraseXp_<version>_aarch64.dmg` |
 
-```text
-webkit2gtk-4.1
-libxtst
-```
+### Runtime requirements
 
-For Wayland environments:
-
-```text
-ydotool
-```
+On Linux, PhraseXp needs `webkit2gtk-4.1` (the `.deb` pulls it in) and
+`libxtst6` (present on standard desktop installs; install it if it is missing).
+On Wayland it also needs `ydotool` with the `ydotoold` daemon running.
 
 Windows and macOS need no extra runtime packages; the installer covers them.
 macOS additionally requires **Accessibility** and **Input Monitoring** grants
@@ -270,12 +271,12 @@ Please check existing issues before opening a new one.
 
 ## ⭐ Support the Project
 
-If PhraseXp is useful to you, consider **starring the repository** and sharing feedback.
+If PhraseXp is useful to you, consider **starring the repository** and sharing feedback.
 
-⭐ [Star PhraseXp on GitHub](https://github.com/emeeran/phrasexp.git)
+⭐ [Star PhraseXp on GitHub](https://github.com/emeeran/phrasexp)
 
 ---
 
 ## 📄 License
 
-See the repository for the current license and licensing terms.
+MIT, as declared in `desktop/package.json`.
