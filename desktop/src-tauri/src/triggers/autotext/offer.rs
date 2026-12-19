@@ -111,7 +111,7 @@ struct SpellcheckOffer {
 //     This is bulletproof — nothing else can receive keys while the popup is up. The pointer
 //     is not grabbed, so the mouse can still click popup buttons (an escape hatch); and X
 //     auto-releases the grab when the window hides (unmap), so there is no lockout risk.
-// The Display* is reused from the window's own X connection (no XOpenDisplay needed).
+// The Display* is GDK's own X connection (see `x11_handles`) — never a fresh XOpenDisplay.
 #[cfg(target_os = "linux")]
 mod x11_focus {
     use std::os::raw::{c_int, c_ulong, c_void};
@@ -167,22 +167,40 @@ mod x11_focus {
     }
 }
 
-/// Extract the (Display*, XID) for the window's X connection. raw-window-handle 0.6 splits the
-/// XID (window handle) from the Display* (display handle).
+#[cfg(target_os = "linux")]
+#[link(name = "gdk-3")]
+extern "C" {
+    fn gdk_display_get_default() -> *mut std::ffi::c_void;
+    fn gdk_x11_display_get_xdisplay(display: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+}
+
+/// The (Display*, XID) for the popup on GDK's own X connection. Main thread only
+/// (GDK is not thread-safe; every caller runs inside `on_main`).
+///
+/// Do NOT use `display_handle()` here: tao's X11 implementation opens a brand-new
+/// `XOpenDisplay` connection on every call and never closes it. Called on each
+/// popup show (8× in the focus retry loop), that leaked ~9 X clients per popup
+/// until XWayland hit its client limit — and then tao's unchecked
+/// `XDefaultScreen(NULL)` segfaulted the app. The window handle is safe (it reads
+/// the XID from GDK) and tells us whether GDK runs on X11 at all.
 #[cfg(target_os = "linux")]
 fn x11_handles(
     win: &tauri::WebviewWindow,
 ) -> Option<(*mut std::ffi::c_void, std::os::raw::c_ulong)> {
-    use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
-    let window = win.window_handle().ok()?.as_raw();
-    let display = win.display_handle().ok()?.as_raw();
-    match (window, display) {
-        (RawWindowHandle::Xlib(xw), RawDisplayHandle::Xlib(xd)) => xd
-            .display
-            .map(std::ptr::NonNull::as_ptr)
-            .map(|d| (d, xw.window as std::os::raw::c_ulong)),
-        _ => None,
-    }
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let RawWindowHandle::Xlib(xw) = win.window_handle().ok()?.as_raw() else {
+        return None; // Wayland backend: no X focus/grab tricks apply
+    };
+    // SAFETY: GDK is on its X11 backend (the window handle is Xlib), so the
+    // default display is a GdkX11Display; both calls only read GDK state.
+    let display = unsafe {
+        let gdk = gdk_display_get_default();
+        if gdk.is_null() {
+            return None;
+        }
+        gdk_x11_display_get_xdisplay(gdk)
+    };
+    (!display.is_null()).then_some((display, xw.window as std::os::raw::c_ulong))
 }
 
 #[cfg(target_os = "linux")]
