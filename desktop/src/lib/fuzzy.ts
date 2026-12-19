@@ -4,9 +4,11 @@
 // Scoring model (higher = better):
 //   - a subsequence of the target is REQUIRED (query chars in order); else -1
 //   - +8  per consecutive matched char run (contiguity)
-//   - +10 per match at a word start (after space/-/_ or camelCase boundary)
-//   - +40 abbreviation exact-prefix match (abbr "sig" matches query "sig")
-//   - +60 whole-string exact match (case-insensitive)
+//   - +10 per match at a word start (start of string, or after any non-letter:
+//     space, punctuation, digit)
+// rankPhrases ranks by match TIER first — exact abbreviation > exact name >
+// abbreviation prefix > fuzzy — so a long query that merely appears inside a longer
+// name can never outrank the phrase it names exactly; score orders within a tier.
 // Rank ties break by usage count (expanded_count), then name alpha.
 
 export interface Rankable {
@@ -59,9 +61,14 @@ function isSubsequence(q: string, t: string): boolean {
   return true;
 }
 
+// `prev` comes from the lowercased target, so a char is a boundary exactly when it
+// has no letter case (space, punctuation, digit). Uppercase never reaches here.
 function isBoundary(prev: string): boolean {
-  return /[\s\-_/.]/.test(prev) || (prev === prev.toLowerCase() && prev !== prev.toUpperCase()) === false;
+  return prev === prev.toUpperCase();
 }
+
+// Score offset per match tier: larger than any reachable fuzzy score.
+const TIER = 10_000;
 
 /** Rank phrases for `query`: best fuzzy score across name + abbreviation wins;
  *  ties break by expanded_count desc, then name alpha. `#tag` tokens filter by tag
@@ -104,12 +111,20 @@ export function rankPhrases<T extends Rankable>(query: string, items: T[], limit
                 ? abbrFuzzy + 30
                 : -1
           : -1;
+      const tier =
+        abbr.length > 0 && abbr === termLower
+          ? 3
+          : item.name.toLowerCase() === termLower
+            ? 2
+            : abbr.length > 0 && abbr.startsWith(termLower)
+              ? 1
+              : 0;
       const termBest = Math.max(nameScore, abbrScore);
       if (termBest < 0) {
         best = -1;
         break;
       }
-      best = Math.min(best, termBest);
+      best = Math.min(best, tier * TIER + termBest);
     }
     if (best < 0 || best === Infinity) continue;
     scored.push({ item, score: best });

@@ -106,4 +106,20 @@ describe("rankPhrases", () => {
     expect(rankPhrases("invoice due", tagged).map((p) => p.name)).toEqual(["Invoice past due"]);
     expect(rankPhrases("invoice zzz", tagged)).toEqual([]);
   });
+
+  it("exact name outranks a longer name containing a long query", () => {
+    const ranked = rankPhrases("signature", [
+      { name: "Email signature block", abbreviation: null },
+      { name: "Signature", abbreviation: null },
+    ]);
+    expect(ranked[0].name).toBe("Signature");
+  });
+
+  it("exact abbreviation outranks a long contiguous name match", () => {
+    const ranked = rankPhrases("signature", [
+      { name: "Long signature footer", abbreviation: null },
+      { name: "Sig", abbreviation: "signature" },
+    ]);
+    expect(ranked[0].name).toBe("Sig");
+  });
 });
