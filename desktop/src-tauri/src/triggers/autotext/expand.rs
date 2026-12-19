@@ -28,6 +28,23 @@ fn has_inputform(p: &Phrase) -> bool {
     has_macro(p, |m| matches!(m, Macro::InputForm { .. }))
 }
 
+/// Does the phrase need values only the input-form popup can collect? An
+/// inputform field, or an AI-action macro whose template has interactive
+/// tokens (`{length}`, `{language}`…) — expanding those silently would fail
+/// with a missing input after the abbreviation was already erased. The action
+/// lookup only runs for phrases that contain an AI-action macro.
+fn needs_inputs(p: &Phrase, db: &crate::db::Db) -> bool {
+    has_inputform(p)
+        || p.body.iter().any(|s| match s {
+            Segment::Macro {
+                macro_value: Macro::AiAction { action_id },
+            } => db.get_ai_action(action_id).ok().flatten().is_some_and(|a| {
+                !crate::triggers::prompt::param_tokens(&a.prompt_template).is_empty()
+            }),
+            _ => false,
+        })
+}
+
 /// Can expanding this phrase block for a noticeable time? AI and citation macros make
 /// network calls, a shell macro runs a process (up to its timeout), and a nested phrase
 /// can contain any of those. Such phrases expand on a worker thread: on the listener
@@ -173,7 +190,7 @@ pub(super) fn maybe_expand(
             },
         }
     };
-    if phrase.deleted_at.is_some() || has_inputform(&phrase) {
+    if phrase.deleted_at.is_some() || needs_inputs(&phrase, db) {
         return; // inputform phrases need the popup; skip silent expansion.
     }
     // App scoping — only fire for this phrase if its app_scope matches the focused window.
@@ -349,7 +366,7 @@ pub(super) fn fire_delayed(
             },
         }
     };
-    if phrase.deleted_at.is_some() || has_inputform(&phrase) {
+    if phrase.deleted_at.is_some() || needs_inputs(&phrase, db) {
         inj_flag.store(false, Ordering::SeqCst);
         return; // inputform phrases need the popup; the delimiter just stands.
     }
@@ -540,6 +557,26 @@ mod tests {
         let plain = phrase("p", Some("hi"), vec![Segment::Text { text: "Hi".into() }]);
         assert!(has_inputform(&with_input));
         assert!(!has_inputform(&plain));
+    }
+
+    #[test]
+    fn ai_action_with_tokens_needs_the_input_popup() {
+        let db = crate::db::Db::open_in_memory().unwrap();
+        let ai = |id: &str| {
+            phrase(
+                "p",
+                Some("hi"),
+                vec![Segment::Macro {
+                    macro_value: Macro::AiAction { action_id: id.into() },
+                }],
+            )
+        };
+        // Summarize asks for {length}/{format}; Grammar check needs nothing.
+        assert!(needs_inputs(&ai("ai-summarize"), &db));
+        assert!(!needs_inputs(&ai("ai-grammar"), &db));
+        assert!(!needs_inputs(&ai("missing-action"), &db));
+        let plain = phrase("p", Some("hi"), vec![Segment::Text { text: "Hi".into() }]);
+        assert!(!needs_inputs(&plain, &db));
     }
 
     #[test]

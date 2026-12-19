@@ -305,6 +305,7 @@ interface AiAction {
   prompt_template: string;
   sort_order: number;
   builtin: boolean;
+  temperature?: number | null;        // 0–2; null = global ai_temperature
 }
 ```
 
@@ -723,7 +724,7 @@ Defaults (`Settings::defaults()`):
 | `ai_model` | `llama-3.3-70b-versatile` |
 | `ai_selection_hotkey` | `Control+Alt+W` (fresh installs) |
 | `ai_instructions` | `""` |
-| `ai_temperature` | `1.0` |
+| `ai_temperature` | `0.3` |
 | `ai_max_tokens` | `0` |
 | `encrypt_at_rest` | `true` |
 | `sync_dir`, `sync_passphrase` | `""` |
@@ -933,7 +934,7 @@ CREATE TABLE phrase_versions (
 - `spellcheck_learned(typo TEXT PRIMARY KEY, correction TEXT NOT NULL)`
 - `counters(name TEXT PRIMARY KEY, value INTEGER NOT NULL)`
 - `ai_actions(id TEXT PRIMARY KEY, name TEXT, prompt_template TEXT,
-  sort_order INTEGER, builtin INTEGER)`
+  sort_order INTEGER, builtin INTEGER, temperature REAL NULL)`
 
 Migrations append `ALTER TABLE … ADD COLUMN` statements and ignore "duplicate
 column" errors, so they are safe to run on every launch.

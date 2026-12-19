@@ -29,7 +29,7 @@
         {/each}
       </select>
     {:else}
-      <input id={`${idPrefix}${f.field}`} bind:value={inputs[f.field]} />
+      <input id={`${idPrefix}${f.field}`} placeholder={f.placeholder ?? ""} bind:value={inputs[f.field]} />
     {/if}
   </div>
 {/each}

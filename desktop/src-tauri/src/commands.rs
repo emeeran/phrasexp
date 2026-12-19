@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::domain::models::*;
 use crate::domain::{now_iso, ApiError, DomainError, DomainResult};
+use crate::triggers::prompt::{required_params, substitute_template};
 use crate::AppState;
 
 fn not_found(msg: impl Into<String>) -> ApiError {
@@ -422,13 +423,10 @@ pub async fn ai_variations(
         )));
     }
     let count = count.clamp(1, 5);
-    let settings = state.db.load_settings()?;
-    let prompt = format!(
-        "Generate {count} distinct variations of the text below. Keep the meaning and \
-         approximate length; naturally vary wording and tone. Separate each variation \
-         with a line containing only ---. Return nothing else — no numbering, no \
-         commentary.\n\nText:\n{text}"
-    );
+    // Variation is the one deliberately creative call — run it warm whatever the
+    // global (low, transformation-tuned) temperature is.
+    let settings = crate::triggers::ai::with_temperature(&state.db.load_settings()?, Some(0.9));
+    let prompt = crate::triggers::prompt::variations_prompt(&text, count);
     let raw = crate::triggers::ai::complete(&settings, &prompt).await?;
     let vars = parse_variations(&raw, count);
     if vars.is_empty() {
@@ -682,11 +680,11 @@ async fn stream_ai_action(
     selection: &str,
     params: Option<std::collections::HashMap<String, String>>,
 ) -> DomainResult<String> {
-    let settings = state.db.load_settings()?;
     let action = state
         .db
         .get_ai_action(action_id)?
         .ok_or_else(|| DomainError::NotFound(format!("ai action {action_id} not found")))?;
+    let settings = crate::triggers::ai::with_temperature(&state.db.load_settings()?, action.temperature);
     let params = required_params(&action.prompt_template, params.as_ref())?;
     let prompt = substitute_template(&action.prompt_template, selection, &params);
     let cancel = std::sync::Arc::clone(&state.ai_cancel);
@@ -700,101 +698,6 @@ async fn stream_ai_action(
     })
     .await?;
     Ok(result)
-}
-
-/// Every distinct interactive token, in template order. Multi-token templates
-/// (e.g. Summarize's `{length}` + `{format}`) prompt once per token.
-fn param_tokens(template: &str) -> Vec<String> {
-    let mut rest = template;
-    let mut out: Vec<String> = Vec::new();
-    while let Some(start) = rest.find('{') {
-        let Some(end_rel) = rest[start..].find('}') else {
-            break;
-        };
-        let end = start + end_rel;
-        let token = &rest[start + 1..end];
-        if is_param_token(token) && !out.iter().any(|t| t == token) {
-            out.push(token.to_string());
-        }
-        rest = &rest[end + 1..];
-    }
-    out
-}
-
-/// A brace token is an interactive param (substitutable from answers) when it's
-/// non-empty, alphanumeric/underscore, and not the reserved `{clipboard}`/`{selection}`.
-fn is_param_token(token: &str) -> bool {
-    !token.is_empty()
-        && token != "clipboard"
-        && token != "selection"
-        && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// Validate the params against the template's placeholders: every interactive
-/// token needs a non-empty answer (the frontend prompts; reaching here without
-/// one means a non-interactive caller). Returns the answers keyed by token
-/// (empty map when the template has none).
-fn required_params(
-    template: &str,
-    params: Option<&std::collections::HashMap<String, String>>,
-) -> DomainResult<std::collections::HashMap<String, String>> {
-    let empty = std::collections::HashMap::new();
-    let provided = params.unwrap_or(&empty);
-    let mut out = std::collections::HashMap::new();
-    for token in param_tokens(template) {
-        let value = provided
-            .get(&token)
-            .map(|v| v.trim())
-            .filter(|v| !v.is_empty())
-            .ok_or_else(|| {
-                DomainError::Validation(format!("This action needs a value for {{{token}}}"))
-            })?;
-        out.insert(token, value.to_string());
-    }
-    Ok(out)
-}
-
-/// Substitute `{clipboard}`/`{selection}` with the captured selection and any
-/// remaining `{token}` with its keyed param answer. Unknown/unclosed braces
-/// survive literally, so prose containing braces isn't mangled. Pure — unit-tested.
-fn substitute_template(
-    template: &str,
-    selection: &str,
-    params: &std::collections::HashMap<String, String>,
-) -> String {
-    let base = template
-        .replace("{clipboard}", selection)
-        .replace("{selection}", selection);
-    let mut out = String::with_capacity(base.len());
-    let mut rest = base.as_str();
-    while let Some(start) = rest.find('{') {
-        match rest[start..].find('}') {
-            Some(end_rel) => {
-                let end = start + end_rel;
-                let token = &rest[start + 1..end];
-                if is_param_token(token) {
-                    if let Some(p) = params.get(token) {
-                        out.push_str(&rest[..start]);
-                        out.push_str(p);
-                        rest = &rest[end + 1..];
-                        continue;
-                    }
-                    // Substitutable but unanswered — keep it literally (required_params
-                    // rejects this path upstream; this is just the safe fallback).
-                }
-                // Known placeholder already replaced, or not a token: keep literally.
-                out.push_str(&rest[..=end]);
-                rest = &rest[end + 1..];
-            }
-            None => {
-                // Unclosed brace: emit the remainder verbatim.
-                out.push_str(rest);
-                rest = "";
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// Cancel an in-flight streaming AI request. The stream stops at the next chunk;
@@ -2252,7 +2155,6 @@ fn apply_update(existing: Phrase, u: PhraseUpdate) -> DomainResult<Phrase> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
 
     #[test]
     fn stored_image_path_rejects_escapes() {
@@ -2320,89 +2222,6 @@ mod tests {
                 ),
             ]
         );
-    }
-
-    #[test]
-    fn substitute_template_replaces_param_and_selection() {
-        let one = |t: &str| HashMap::from([("language".into(), t.to_string())]);
-        let out = substitute_template("To {language}:\n{clipboard}", "hello", &one("German"));
-        assert_eq!(out, "To German:\nhello");
-        // No params → the token is left literal (required_params guards this path).
-        let out = substitute_template("{length} summary of {selection}", "text", &HashMap::new());
-        assert_eq!(out, "{length} summary of text");
-        // Braces that aren't tokens (spaces/hyphens) are preserved.
-        let some_x = HashMap::from([("x".into(), "x".to_string())]);
-        let out = substitute_template("keep {not a param} and {x-y} here", "s", &some_x);
-        assert_eq!(out, "keep {not a param} and {x-y} here");
-        // Every occurrence of the param token is replaced.
-        let out = substitute_template("{language} text, to {language}", "s", &one("German"));
-        assert_eq!(out, "German text, to German");
-        // Substitutable-but-unanswered tokens stay literal everywhere.
-        let out = substitute_template("{tone} and {tone}", "s", &HashMap::new());
-        assert_eq!(out, "{tone} and {tone}");
-    }
-
-    #[test]
-    fn param_tokens_lists_every_distinct_interactive_token() {
-        assert_eq!(
-            param_tokens("Summarize — {length}, as {format}:\n{clipboard}"),
-            vec!["length".to_string(), "format".to_string()]
-        );
-        // Duplicates collapse, clipboard/selection never appear.
-        assert_eq!(
-            param_tokens("{a} {a} {clipboard} {selection} {b}"),
-            vec!["a", "b"]
-        );
-        assert_eq!(
-            param_tokens("Fix grammar:\n{clipboard}"),
-            Vec::<String>::new()
-        );
-        // Unclosed brace stops the scan.
-        assert_eq!(param_tokens("x {ok} and {"), vec!["ok".to_string()]);
-    }
-
-    #[test]
-    fn substitute_template_handles_multiple_tokens() {
-        let params = HashMap::from([
-            ("length".into(), "30 words".to_string()),
-            ("format".into(), "bullet points".to_string()),
-        ]);
-        let out = substitute_template(
-            "Summarize in {length} as {format}:\n{clipboard}",
-            "long text",
-            &params,
-        );
-        assert_eq!(out, "Summarize in 30 words as bullet points:\nlong text");
-        // One answered, one not: the answered one substitutes, the other stays literal.
-        let half = HashMap::from([("length".into(), "30 words".to_string())]);
-        let out = substitute_template("{length} as {format}", "s", &half);
-        assert_eq!(out, "30 words as {format}");
-    }
-
-    #[test]
-    fn required_params_enforce_every_placeholder() {
-        assert!(required_params("Summarize {length}:", None).is_err());
-        let blank = HashMap::from([("length".into(), "  ".to_string())]);
-        assert!(required_params("Summarize {length}:", Some(&blank)).is_err());
-        let ok = HashMap::from([("length".into(), "30 words".to_string())]);
-        assert_eq!(
-            required_params("Summarize {length}:", Some(&ok)).unwrap(),
-            ok
-        );
-        // Multi-token: all must be answered; error names the first missing one.
-        assert!(required_params("{a} and {b}", Some(&ok)).is_err());
-        let both = HashMap::from([
-            ("a".into(), "1".to_string()),
-            ("b".into(), "2 ".to_string()),
-        ]);
-        assert_eq!(
-            required_params("{a} and {b}", Some(&both)).unwrap()["b"],
-            "2"
-        );
-        // No placeholder → empty map passes.
-        assert!(required_params("Fix:\n{clipboard}", None)
-            .unwrap()
-            .is_empty());
     }
 
     #[test]

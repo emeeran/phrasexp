@@ -234,6 +234,11 @@ pub struct AiAction {
     pub sort_order: i64,
     #[serde(default)]
     pub builtin: bool,
+    /// Sampling temperature for this action; `None` falls back to the global
+    /// AI temperature. Builtins get a task-fit value on seeding (see
+    /// `BUILTIN_AI_TEMPERATURES`) — low for fixes, higher for creative rewrites.
+    #[serde(default)]
+    pub temperature: Option<f64>,
 }
 
 /// Stable ids for the seeded builtin actions (also used by the frontend picker).
@@ -245,12 +250,12 @@ pub const BUILTIN_AI_ACTIONS: [(&str, &str, &str); 14] = [
     (
         "ai-grammar",
         "Grammar check",
-        "Fix grammar, spelling, and punctuation only. Do not change word choice, sentence structure, tone, or meaning. Keep formatting and line breaks exactly. If the text is already correct, return it unchanged:\n{clipboard}",
+        "Fix grammar, spelling, and punctuation only. Do not change word choice, sentence structure, tone, or meaning. If the text is already correct, return it unchanged:\n{clipboard}",
     ),
     (
         "ai-improve",
         "Rewrite for clarity",
-        "Rewrite for maximum clarity. Use simple, direct sentences; cut filler and redundancy. Preserve every fact, the original meaning and tone, and the formatting:\n{clipboard}",
+        "Rewrite for maximum clarity. Use simple, direct sentences; cut filler and redundancy. Preserve every fact and the original meaning and tone:\n{clipboard}",
     ),
     (
         "ai-formal",
@@ -265,7 +270,7 @@ pub const BUILTIN_AI_ACTIONS: [(&str, &str, &str); 14] = [
     (
         "ai-humanize",
         "Humanize",
-        "Rewrite so the text reads as naturally human-written: vary sentence length and rhythm, remove robotic or formulaic phrasing (e.g. \"delve\", \"in today's fast-paced world\", \"it is important to note\") and other AI tell-tale patterns. Preserve the meaning, facts, and formatting — add nothing:\n{clipboard}",
+        "Rewrite so the text reads as naturally human-written: vary sentence length and rhythm, and replace stock phrases, formulaic transitions, and generic filler with plain, specific wording. Preserve the meaning and facts — add nothing:\n{clipboard}",
     ),
     (
         "ai-academic",
@@ -290,29 +295,106 @@ pub const BUILTIN_AI_ACTIONS: [(&str, &str, &str); 14] = [
     (
         "ai-summarize",
         "Summarize",
-        "Summarize the text — target length {length} (e.g. 30 words, 3 bullets), output as {format} (e.g. paragraph, bullet points). Keep only the key points; no commentary:\n{clipboard}",
+        "Summarize the text — target length: {length}; output as: {format}. Keep only the key points:\n{clipboard}",
     ),
     (
         "ai-translate",
         "Translate (Tamil ⇄ English)",
-        "Detect the language of the text, then translate: Tamil → English, anything else → Tamil. Translate naturally — preserve meaning, formatting, and line breaks; keep proper nouns and technical terms:\n{clipboard}",
+        "Detect the language of the text, then translate: Tamil → English, anything else → Tamil. Treat Tamil written in Latin letters (Tanglish) as Tamil. Translate naturally — preserve the meaning; keep proper nouns and technical terms:\n{clipboard}",
     ),
     (
         "ai-active-voice",
         "Active voice",
-        "Convert every passive-voice sentence to active voice. Keep the meaning, tense, and roughly the length; leave already-active sentences unchanged. Keep formatting and line breaks:\n{clipboard}",
+        "Convert every passive-voice sentence to active voice. Keep the meaning, tense, and roughly the length; leave already-active sentences unchanged:\n{clipboard}",
     ),
     (
         "ai-passive-voice",
         "Passive voice",
-        "Convert active-voice sentences to passive voice where a natural passive form exists. Keep the meaning, tense, and roughly the length. Keep formatting and line breaks:\n{clipboard}",
+        "Convert active-voice sentences to passive voice where a natural passive form exists. Keep the meaning, tense, and roughly the length:\n{clipboard}",
     ),
     (
         "ai-define",
         "Define",
-        "Define the selected word or phrase in detail: its meaning, part of speech, pronunciation if useful, and 2-3 example sentences showing different senses. Add common synonyms and brief usage notes where helpful. Keep it compact and skimmable — no preamble:\n{clipboard}",
+        "Define the selected word or phrase in detail: its meaning, part of speech, pronunciation if useful, and 2-3 example sentences showing different senses. Add common synonyms and brief usage notes where helpful. Keep it compact and skimmable:\n{clipboard}",
     ),
 ];
+
+/// 2026-12 prompt review: (id, 2026-11 revamp template, current template). The
+/// output contract now owns "keep formatting / line breaks / no preamble", user
+/// text arrives in `<text>` tags, and Summarize no longer bakes its UI examples
+/// into the prompt. Applied AFTER the revamp pass and template-only — an
+/// untouched row keeps its (possibly drag-reordered) menu slot; a user-edited
+/// template never matches and is kept.
+pub const REWORDED_AI_ACTIONS: [(&str, &str, &str); 8] = [
+    (
+        "ai-grammar",
+        "Fix grammar, spelling, and punctuation only. Do not change word choice, sentence structure, tone, or meaning. Keep formatting and line breaks exactly. If the text is already correct, return it unchanged:\n{clipboard}",
+        "Fix grammar, spelling, and punctuation only. Do not change word choice, sentence structure, tone, or meaning. If the text is already correct, return it unchanged:\n{clipboard}",
+    ),
+    (
+        "ai-improve",
+        "Rewrite for maximum clarity. Use simple, direct sentences; cut filler and redundancy. Preserve every fact, the original meaning and tone, and the formatting:\n{clipboard}",
+        "Rewrite for maximum clarity. Use simple, direct sentences; cut filler and redundancy. Preserve every fact and the original meaning and tone:\n{clipboard}",
+    ),
+    (
+        "ai-humanize",
+        "Rewrite so the text reads as naturally human-written: vary sentence length and rhythm, remove robotic or formulaic phrasing (e.g. \"delve\", \"in today's fast-paced world\", \"it is important to note\") and other AI tell-tale patterns. Preserve the meaning, facts, and formatting — add nothing:\n{clipboard}",
+        "Rewrite so the text reads as naturally human-written: vary sentence length and rhythm, and replace stock phrases, formulaic transitions, and generic filler with plain, specific wording. Preserve the meaning and facts — add nothing:\n{clipboard}",
+    ),
+    (
+        "ai-summarize",
+        "Summarize the text — target length {length} (e.g. 30 words, 3 bullets), output as {format} (e.g. paragraph, bullet points). Keep only the key points; no commentary:\n{clipboard}",
+        "Summarize the text — target length: {length}; output as: {format}. Keep only the key points:\n{clipboard}",
+    ),
+    (
+        "ai-translate",
+        "Detect the language of the text, then translate: Tamil → English, anything else → Tamil. Translate naturally — preserve meaning, formatting, and line breaks; keep proper nouns and technical terms:\n{clipboard}",
+        "Detect the language of the text, then translate: Tamil → English, anything else → Tamil. Treat Tamil written in Latin letters (Tanglish) as Tamil. Translate naturally — preserve the meaning; keep proper nouns and technical terms:\n{clipboard}",
+    ),
+    (
+        "ai-active-voice",
+        "Convert every passive-voice sentence to active voice. Keep the meaning, tense, and roughly the length; leave already-active sentences unchanged. Keep formatting and line breaks:\n{clipboard}",
+        "Convert every passive-voice sentence to active voice. Keep the meaning, tense, and roughly the length; leave already-active sentences unchanged:\n{clipboard}",
+    ),
+    (
+        "ai-passive-voice",
+        "Convert active-voice sentences to passive voice where a natural passive form exists. Keep the meaning, tense, and roughly the length. Keep formatting and line breaks:\n{clipboard}",
+        "Convert active-voice sentences to passive voice where a natural passive form exists. Keep the meaning, tense, and roughly the length:\n{clipboard}",
+    ),
+    (
+        "ai-define",
+        "Define the selected word or phrase in detail: its meaning, part of speech, pronunciation if useful, and 2-3 example sentences showing different senses. Add common synonyms and brief usage notes where helpful. Keep it compact and skimmable — no preamble:\n{clipboard}",
+        "Define the selected word or phrase in detail: its meaning, part of speech, pronunciation if useful, and 2-3 example sentences showing different senses. Add common synonyms and brief usage notes where helpful. Keep it compact and skimmable:\n{clipboard}",
+    ),
+];
+
+/// Task-fit sampling temperature per builtin, written when the row is seeded
+/// (and once onto existing rows when the column is added). Deterministic fixes
+/// sit low so Retry doesn't wander; tone and creative rewrites sit higher.
+pub const BUILTIN_AI_TEMPERATURES: [(&str, f64); 14] = [
+    ("ai-grammar", 0.2),
+    ("ai-improve", 0.4),
+    ("ai-formal", 0.4),
+    ("ai-casual", 0.6),
+    ("ai-humanize", 0.8),
+    ("ai-academic", 0.4),
+    ("ai-prompt-opt", 0.4),
+    ("ai-shorten", 0.3),
+    ("ai-expand", 0.6),
+    ("ai-summarize", 0.3),
+    ("ai-translate", 0.2),
+    ("ai-active-voice", 0.2),
+    ("ai-passive-voice", 0.2),
+    ("ai-define", 0.3),
+];
+
+/// Seeded temperature for a builtin id (None for custom/unknown ids).
+pub fn builtin_ai_temperature(id: &str) -> Option<f64> {
+    BUILTIN_AI_TEMPERATURES
+        .iter()
+        .find(|(bid, _)| *bid == id)
+        .map(|(_, t)| *t)
+}
 
 /// Builtins retired by merging into a near-duplicate sibling: (retired id, its
 /// original name, its original template, target id). Seeding deletes a retired
@@ -1014,8 +1096,11 @@ fn default_ai_selection_hotkey() -> String {
 fn default_ai_model() -> String {
     "llama-3.3-70b-versatile".to_string()
 }
+/// Low by default: most AI work here is transformation (fix, rewrite,
+/// translate), where randomness only makes Retry wander. Actions carry their
+/// own temperature; this applies to custom actions without one and `{ai}` macros.
 fn default_ai_temperature() -> f64 {
-    1.0
+    0.3
 }
 fn default_spellcheck_mode() -> String {
     "normal".to_string()
@@ -1128,6 +1213,41 @@ mod ai_action_tests {
                 !BUILTIN_AI_ACTIONS.iter().any(|(bid, _, _)| *bid == id),
                 "{id} is retired but still a builtin"
             );
+        }
+    }
+
+    /// Rewording must land on the CURRENT builtin text and never loop.
+    #[test]
+    fn rewordings_target_current_builtins() {
+        for (id, old, new) in REWORDED_AI_ACTIONS {
+            let builtin = BUILTIN_AI_ACTIONS
+                .iter()
+                .find(|(bid, _, _)| *bid == id)
+                .unwrap_or_else(|| panic!("reword of unknown builtin {id}"));
+            assert_eq!(builtin.2, new, "{id}: reword drifted from builtin");
+            assert_ne!(old, new, "{id}: reword is a no-op");
+        }
+    }
+
+    /// Every builtin has a seeded temperature in range, and no stray ids.
+    #[test]
+    fn every_builtin_has_a_temperature() {
+        for (id, _, _) in BUILTIN_AI_ACTIONS {
+            let t = builtin_ai_temperature(id).unwrap_or_else(|| panic!("{id} has no temperature"));
+            assert!((0.0..=2.0).contains(&t), "{id}: {t}");
+        }
+        assert_eq!(BUILTIN_AI_TEMPERATURES.len(), BUILTIN_AI_ACTIONS.len());
+    }
+
+    /// Builtin templates leave formatting/preamble rules to the output contract
+    /// and keep UI example hints out of the prompt.
+    #[test]
+    fn builtin_templates_defer_to_the_contract() {
+        for (id, _, template) in BUILTIN_AI_ACTIONS {
+            assert!(template.ends_with("{clipboard}"), "{id}");
+            assert!(!template.contains("(e.g."), "{id}: example hint in prompt");
+            assert!(!template.to_lowercase().contains("line breaks"), "{id}");
+            assert!(!template.contains("no preamble"), "{id}");
         }
     }
 

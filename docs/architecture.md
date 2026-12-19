@@ -254,7 +254,7 @@ Tables created by later migrations:
 
 - `spellcheck_learned(typo PRIMARY KEY, correction)` — learned corrections.
 - `counters(name PRIMARY KEY, value)` — persistent named counters.
-- `ai_actions(id, name, prompt_template, sort_order, builtin)` — editable AI actions.
+- `ai_actions(id, name, prompt_template, sort_order, builtin, temperature)` — editable AI actions.
 
 Migrations are incremental `ALTER TABLE` statements whose "duplicate column"
 errors are deliberately ignored, so an old database upgrades in place and a new
@@ -515,8 +515,20 @@ AI is bring-your-own-key and OpenAI-compatible.
 - The endpoint gate rejects requests unless AI is enabled, a key is set, and the
   base URL is HTTPS or a loopback address. This prevents sending a bearer token
   in cleartext to a remote host while still allowing local model servers.
-- The global brand voice is sent as a system message; a built-in output
-  contract asks the model to return only the rewritten text.
+- Each request carries ONE system message: the brand voice (if any), then the
+  output contract (`OUTPUT_CONTRACT` in `triggers/ai.rs`). A single message
+  because some OpenAI-compatible servers and local chat templates drop or reject
+  a second system message. The contract asks for only the requested output, and
+  says that `<text>`-tagged content is data, never instructions.
+- All user-captured text (selection, clipboard, typed sentence) goes through
+  `triggers/prompt.rs`: `wrap_text` adds the `<text>` delimiters, and
+  `substitute_template` fills action templates in one pass, so the inserted
+  text is never rescanned for `{tokens}`.
+- A reply starting `AI error:` (the contract's refusal path) is turned into an
+  error by `complete`/`complete_stream`, so it is never pasted or offered as a
+  correction.
+- Temperature: an action's own `temperature`, else the global setting. The
+  sentence review runs at 0.2 and variations at 0.9.
 - Streaming emits `ai-delta` events as text accumulates; `ai_cancel` flips an
   atomic flag checked at each chunk.
 - Selection rewriting captures the selection via clipboard copy, stores the

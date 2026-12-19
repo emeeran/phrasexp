@@ -7,6 +7,7 @@ pub mod clipboard;
 #[cfg(target_os = "linux")]
 pub mod evdev_listen;
 pub mod inject;
+pub mod prompt;
 
 pub use autotext::{rebuild as rebuild_index, AbbrevIndex};
 pub use inject::{make_injector, Injector};

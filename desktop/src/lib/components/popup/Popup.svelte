@@ -10,7 +10,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { fly } from "svelte/transition";
   import { api, errMsg } from "$lib/invoke";
-  import { fieldsOf, defaultsFor } from "$lib/macros";
+  import { fieldsOf, defaultsFor, usesAiAction } from "$lib/macros";
   import { paramTokens, lastParams, rememberParams } from "$lib/aiArgs";
   import { rankPhrases } from "$lib/fuzzy";
   import { charDiff } from "./diff";
@@ -43,6 +43,8 @@
     "search",
   );
   let current = $state<Phrase | null>(null);
+  // AI actions behind the current phrase's input form (token fields).
+  let formActions = $state<AiAction[]>([]);
   let formInputs = $state<Record<string, string>>({});
   let candidates = $state<PhraseSummary[]>([]);
   let chooseSelected = $state(0);
@@ -158,11 +160,13 @@
     error = null;
     try {
       const full = await api.getPhrase(p.id);
-      const fields = fieldsOf(full);
+      const actions = usesAiAction(full) ? await api.listAiActions() : [];
+      const fields = fieldsOf(full, actions);
       if (fields.length === 0) {
         await injectById(p.id);
       } else {
         current = full;
+        formActions = actions;
         formInputs = defaultsFor(fields);
         mode = "inputs";
         await tick();
@@ -657,6 +661,7 @@
       {#if mode === "inputs" && current}
         <PopupInputs
           current={current}
+          aiActions={formActions}
           bind:formInputs
           {busy}
           onconfirm={confirmInputs}

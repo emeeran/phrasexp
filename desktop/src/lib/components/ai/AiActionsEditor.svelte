@@ -35,7 +35,20 @@
   }
   function dirty(a: AiAction): boolean {
     const d = drafts[a.id];
-    return !!d && (d.name !== a.name || d.prompt_template !== a.prompt_template);
+    return (
+      !!d &&
+      (d.name !== a.name ||
+        d.prompt_template !== a.prompt_template ||
+        (d.temperature ?? null) !== (a.temperature ?? null))
+    );
+  }
+
+  /** Number input → temperature: blank means "use the global setting" (null);
+   *  anything else is clamped to the provider range 0–2. */
+  function parseTemp(raw: string): number | null {
+    if (raw.trim() === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.min(2, Math.max(0, n)) : null;
   }
 
   async function save(a: AiAction) {
@@ -78,6 +91,7 @@
       prompt_template: "Rewrite in a friendly tone:\n{clipboard}",
       sort_order: actions.length,
       builtin: false,
+      temperature: null,
     };
     try {
       const saved = await api.saveAiAction(action);
@@ -123,7 +137,21 @@
           oninput={(e) => edit(a, { prompt_template: e.currentTarget.value })}
           aria-label="Prompt template"
         ></textarea>
-        <div class="row" style="justify-content:flex-end; gap:6px">
+        <div class="row" style="justify-content:flex-end; gap:6px; align-items:center">
+          <label class="faint temp" title="Sampling temperature for this action. Blank = the default in AI settings.">
+            Temp
+            <input
+              type="number"
+              min="0"
+              max="2"
+              step="0.1"
+              placeholder="default"
+              value={d.temperature ?? ""}
+              oninput={(e) => edit(a, { temperature: parseTemp(e.currentTarget.value) })}
+              aria-label="Temperature for this action"
+            />
+          </label>
+          <span style="flex:1"></span>
           {#if !a.builtin}
             <button class="tiny danger" onclick={() => remove(a)}>Delete</button>
           {/if}
@@ -139,6 +167,15 @@
 </div>
 
 <style>
+  .temp {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--fs-xs);
+  }
+  .temp input {
+    width: 72px;
+  }
   .action-row {
     display: flex;
     flex-direction: column;

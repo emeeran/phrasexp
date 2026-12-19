@@ -59,6 +59,8 @@ export interface AiAction {
   prompt_template: string;
   sort_order: number;
   builtin: boolean;
+  /** Per-action sampling temperature (0–2); null = use the global AI setting. */
+  temperature?: number | null;
 }
 /** Reference to an AI action by id — resolved at expand time. */
 export interface AiActionMacro {

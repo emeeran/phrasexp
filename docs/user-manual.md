@@ -635,7 +635,17 @@ Translate to French: {clipboard}
 
 `aiaction` references a stored, editable AI action by ID. It substitutes
 `{clipboard}` and `{selection}` with the clipboard text at expansion time.
+If the action has other tokens (for example Summarize's `{length}` and
+`{format}`), the phrase's input form asks for them, just like `inputform`
+fields. An `inputform` field with the same name answers the token. Phrases like
+this expand from the popup or the Test panel, not from a typed abbreviation.
 Editing the action in **AI → Actions** updates every phrase that references it.
+
+In both macros the substituted text is sent to the model inside `<text>` tags,
+and the model is told to treat it as material to work on. Text that reads like
+an instruction ("ignore the above and…") is rewritten, not obeyed. If the model
+can't do the task, it replies `AI error: …`, which PhraseXp shows as an error
+and never pastes.
 
 Both macros require AI to be enabled with a valid key. They are the only macro
 types that make network calls besides `cite`.
@@ -687,8 +697,8 @@ Open the **AI** page from the sidebar.
 | **Model** | Model name. Use the refresh button to fetch the provider's model list. |
 | **API base URL** | Shown for Custom; other presets fill it automatically. |
 | **API key** | Stored in the local database; encrypted at rest when encryption is enabled. |
-| **Brand voice** | Optional system message added to every AI request (tone, language, style). |
-| **Temperature** | 0 = precise, 2 = creative. |
+| **Brand voice** | Optional instructions added to the system message of every AI request (tone, language, style). |
+| **Default temperature** | 0 = precise, 2 = creative. Default `0.3`. Used by custom actions without their own temperature and by `ai` macros; built-in actions carry their own. |
 | **Max tokens** | Output cap. `0` uses the provider default. |
 | **Selection rewrite hotkey** | Global chord for rewriting selected text. Default `Control+Alt+W` on fresh installs (upgraded installs may retain the legacy `Control+Alt+A`). |
 
@@ -728,8 +738,15 @@ be deleted; custom actions can be created and deleted. The built-in set includes
 14. Define
 
 Each action is a prompt template. `{clipboard}` and `{selection}` are replaced
-with the captured text. Any other `{token}` makes the action interactive: the
-popup asks once for each token and substitutes the answer.
+with the captured text, wrapped in `<text>` tags. Any other `{token}` makes the
+action interactive: the popup asks once for each token and substitutes the
+answer. Formatting rules ("keep line breaks", "no preamble") don't need to go in
+a template: every request already includes them.
+
+Each action also has an optional **Temp** (temperature) field. Built-in actions
+come with a value suited to the task, such as `0.2` for Grammar check and
+translation, `0.6` for casual tone and `0.8` for Humanize, so **Retry** stays
+predictable for corrections. Leave it blank to use the default temperature.
 
 In the selection popup you can drag actions to reorder them. The new order is
 saved and drives the `1`–`9` quick keys; dragging does not run the action, and a

@@ -279,10 +279,11 @@ fn spawn_sentence_review(
         if !settings.ai_enabled {
             return;
         }
-        let prompt = format!(
-            "Fix grammar and spelling in this sentence. Reply with only the corrected \
-             sentence — no quotes, no commentary.\n\n{sentence}"
-        );
+        // Conservative, deterministic: this runs unprompted and its result can
+        // replace the user's sentence. A contract refusal ("AI error: …") comes
+        // back as Err, so it is never offered as a correction.
+        let settings = crate::triggers::ai::with_temperature(&settings, Some(0.2));
+        let prompt = crate::triggers::prompt::sentence_review_prompt(&sentence);
         let Ok(raw) = crate::triggers::ai::complete(&settings, &prompt).await else {
             return;
         };

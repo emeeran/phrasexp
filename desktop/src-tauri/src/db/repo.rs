@@ -223,7 +223,7 @@ impl Db {
             // Global brand-voice instructions sent as a system message with every AI call.
             "ALTER TABLE settings ADD COLUMN ai_instructions TEXT NOT NULL DEFAULT ''",
             // Sampling temperature + optional token cap for AI calls (0 = provider default).
-            "ALTER TABLE settings ADD COLUMN ai_temperature REAL NOT NULL DEFAULT 1.0",
+            "ALTER TABLE settings ADD COLUMN ai_temperature REAL NOT NULL DEFAULT 0.3",
             "ALTER TABLE settings ADD COLUMN ai_max_tokens INTEGER NOT NULL DEFAULT 0",
             // Hotkey for the selection-based AI flow (rewrite selection in place).
             "ALTER TABLE settings ADD COLUMN ai_selection_hotkey TEXT NOT NULL DEFAULT 'Control+Alt+A'",
@@ -278,13 +278,33 @@ impl Db {
                 }
             }
         }
+        // Per-action temperature (2026-12). Runs once: when the column is new,
+        // existing builtin rows get their task-fit value; later launches fail
+        // with "duplicate column name" and leave user-set values alone.
+        if conn
+            .execute("ALTER TABLE ai_actions ADD COLUMN temperature REAL", [])
+            .is_ok()
+        {
+            for (id, t) in crate::domain::models::BUILTIN_AI_TEMPERATURES {
+                let _ = conn.execute(
+                    "UPDATE ai_actions SET temperature = ?2 WHERE id = ?1 AND builtin = 1",
+                    params![id, t],
+                );
+            }
+        }
         for (i, (id, name, template)) in
             crate::domain::models::BUILTIN_AI_ACTIONS.iter().enumerate()
         {
             let _ = conn.execute(
-                "INSERT OR IGNORE INTO ai_actions (id, name, prompt_template, sort_order, builtin) \
-                 VALUES (?1, ?2, ?3, ?4, 1)",
-                params![id, name, template, i as i64],
+                "INSERT OR IGNORE INTO ai_actions (id, name, prompt_template, sort_order, builtin, temperature) \
+                 VALUES (?1, ?2, ?3, ?4, 1, ?5)",
+                params![
+                    id,
+                    name,
+                    template,
+                    i as i64,
+                    crate::domain::models::builtin_ai_temperature(id)
+                ],
             );
         }
         // Retire merged builtins: drop a row only while it still matches the
@@ -329,6 +349,16 @@ impl Db {
             let _ = conn.execute(
                 "DELETE FROM ai_actions WHERE id = ?1 AND name = ?2 AND prompt_template = ?3",
                 params![id, name, template],
+            );
+        }
+        // 2026-12 prompt review: reword untouched rows in place — template only,
+        // so the user's menu order survives. Runs last so rows the revamp just
+        // moved onto its text continue on to the current wording.
+        for (id, old_template, new_template) in crate::domain::models::REWORDED_AI_ACTIONS {
+            let _ = conn.execute(
+                "UPDATE ai_actions SET prompt_template = ?3 \
+                 WHERE id = ?1 AND prompt_template = ?2",
+                params![id, old_template, new_template],
             );
         }
         Ok(())
@@ -1094,7 +1124,13 @@ impl Db {
                     Macro::Cursor => out.push(OutChunk::Cursor),
                     Macro::Ai { prompt } => {
                         let settings = self.load_settings()?;
-                        let resolved = prompt.replace("{clipboard}", clip.unwrap_or(""));
+                        // Same substitution as actions: {clipboard}/{selection}
+                        // arrive <text>-wrapped; other braces stay literal.
+                        let resolved = crate::triggers::prompt::substitute_template(
+                            prompt,
+                            clip.unwrap_or(""),
+                            &HashMap::new(),
+                        );
                         let text = crate::triggers::ai::complete(&settings, &resolved).await?;
                         out.push(OutChunk::Text(text));
                     }
@@ -1102,13 +1138,26 @@ impl Db {
                         let action = self.get_ai_action(action_id)?.ok_or_else(|| {
                             DomainError::NotFound(format!("ai action {action_id} not found"))
                         })?;
-                        let settings = self.load_settings()?;
+                        let settings = crate::triggers::ai::with_temperature(
+                            &self.load_settings()?,
+                            action.temperature,
+                        );
+                        // Interactive tokens ({length}, {language}…) are answered by
+                        // the phrase's input form under the same field name — a
+                        // missing one asks the form for it instead of sending the
+                        // literal placeholder to the model.
+                        let params = crate::triggers::prompt::required_params_with(
+                            &action.prompt_template,
+                            Some(inputs),
+                            |t| DomainError::MissingInput(t.to_string()),
+                        )?;
                         // {selection} is an alias for {clipboard}: the selection-based AI
                         // flow captures the selection onto the clipboard before expanding.
-                        let resolved = action
-                            .prompt_template
-                            .replace("{clipboard}", clip.unwrap_or(""))
-                            .replace("{selection}", clip.unwrap_or(""));
+                        let resolved = crate::triggers::prompt::substitute_template(
+                            &action.prompt_template,
+                            clip.unwrap_or(""),
+                            &params,
+                        );
                         let text = crate::triggers::ai::complete(&settings, &resolved).await?;
                         out.push(OutChunk::Text(text));
                     }
@@ -1508,13 +1557,14 @@ impl Db {
             prompt_template: row.get("prompt_template")?,
             sort_order: row.get("sort_order")?,
             builtin: row.get::<_, i64>("builtin")? != 0,
+            temperature: row.get("temperature")?,
         })
     }
 
     pub fn list_ai_actions(&self) -> DomainResult<Vec<AiAction>> {
         let conn = self.lock_conn();
         let mut stmt = conn
-            .prepare("SELECT id, name, prompt_template, sort_order, builtin FROM ai_actions ORDER BY sort_order, name")
+            .prepare("SELECT id, name, prompt_template, sort_order, builtin, temperature FROM ai_actions ORDER BY sort_order, name")
             .map_err(db_err)?;
         let rows = stmt
             .query_map([], Self::ai_action_from_row)
@@ -1527,7 +1577,7 @@ impl Db {
     pub fn get_ai_action(&self, id: &str) -> DomainResult<Option<AiAction>> {
         let conn = self.lock_conn();
         conn.query_row(
-            "SELECT id, name, prompt_template, sort_order, builtin FROM ai_actions WHERE id = ?1",
+            "SELECT id, name, prompt_template, sort_order, builtin, temperature FROM ai_actions WHERE id = ?1",
             params![id],
             Self::ai_action_from_row,
         )
@@ -1556,23 +1606,31 @@ impl Db {
             .optional()
             .map_err(db_err)?;
         let builtin = stored_builtin.unwrap_or(action.builtin);
+        // Out-of-range or non-finite values would be rejected by the provider
+        // on every run — clamp once here instead.
+        let temperature = action
+            .temperature
+            .filter(|t| t.is_finite())
+            .map(|t| t.clamp(0.0, 2.0));
         conn.execute(
-            "INSERT INTO ai_actions (id, name, prompt_template, sort_order, builtin) \
-             VALUES (?1, ?2, ?3, ?4, ?5) \
+            "INSERT INTO ai_actions (id, name, prompt_template, sort_order, builtin, temperature) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
              ON CONFLICT(id) DO UPDATE SET \
                 name=excluded.name, prompt_template=excluded.prompt_template, \
-                sort_order=excluded.sort_order",
+                sort_order=excluded.sort_order, temperature=excluded.temperature",
             params![
                 action.id,
                 action.name,
                 action.prompt_template,
                 action.sort_order,
-                builtin as i64
+                builtin as i64,
+                temperature
             ],
         )
         .map_err(db_err)?;
         Ok(AiAction {
             builtin,
+            temperature,
             ..action.clone()
         })
     }
@@ -2742,8 +2800,17 @@ mod tests {
             prompt_template: "Proofread:\n{selection}".into(),
             sort_order: 50,
             builtin: false,
+            temperature: Some(0.5),
         };
         db.save_ai_action(&action).unwrap();
+        assert_eq!(db.get_ai_action("custom-1").unwrap().unwrap().temperature, Some(0.5));
+        // Out-of-range temperature is clamped on save; None means "use global".
+        let saved = db
+            .save_ai_action(&AiAction { temperature: Some(5.0), ..action.clone() })
+            .unwrap();
+        assert_eq!(saved.temperature, Some(2.0));
+        db.save_ai_action(&AiAction { temperature: None, ..action.clone() }).unwrap();
+        assert_eq!(db.get_ai_action("custom-1").unwrap().unwrap().temperature, None);
         let listed = db.list_ai_actions().unwrap();
         assert_eq!(
             listed.len(),
@@ -2826,6 +2893,7 @@ mod tests {
             prompt_template: "Rewrite this: {clipboard} / {selection}".into(),
             sort_order: 99,
             builtin: false,
+            temperature: Some(0.7),
         })
         .unwrap();
 
@@ -2849,10 +2917,99 @@ mod tests {
         assert_eq!(expanded, "ok");
 
         let req = handle.join().unwrap();
+        // Both aliases arrive <text>-wrapped (JSON-escaped newlines), and the
+        // action's own temperature overrides the global one.
+        let wrapped = r"<text>\nCLIP\n</text>";
         assert!(
-            req.contains("Rewrite this: CLIP / CLIP"),
+            req.contains(&format!("Rewrite this: {wrapped} / {wrapped}")),
             "prompt not substituted: {req}"
         );
+        assert!(req.contains("\"temperature\":0.7"), "action temperature not sent: {req}");
+    }
+
+    #[test]
+    fn ai_action_macro_params_come_from_the_input_form() {
+        let db = db();
+        db.save_ai_action(&AiAction {
+            id: "sum".into(),
+            name: "Sum".into(),
+            prompt_template: "Summarize in {length}:\n{clipboard}".into(),
+            sort_order: 99,
+            builtin: false,
+            temperature: None,
+        })
+        .unwrap();
+        let f = new_folder(&db, "F");
+        let phrase = new_phrase(
+            &db,
+            &f.id,
+            "AI",
+            vec![Segment::Macro {
+                macro_value: Macro::AiAction {
+                    action_id: "sum".into(),
+                },
+            }],
+        );
+        // Unanswered token → MissingInput naming the field, before any network I/O
+        // (AI isn't even configured here).
+        let err = tauri::async_runtime::block_on(db.expand_with_clip(
+            &phrase,
+            &HashMap::new(),
+            Some("CLIP"),
+        ))
+        .unwrap_err();
+        assert!(matches!(err, DomainError::MissingInput(ref f) if f == "length"), "{err:?}");
+    }
+
+    #[test]
+    fn builtin_rows_carry_task_fit_temperatures_and_current_wording() {
+        let db = db();
+        let grammar = db.get_ai_action("ai-grammar").unwrap().unwrap();
+        assert_eq!(grammar.temperature, Some(0.2));
+        assert_eq!(grammar.prompt_template, crate::domain::models::BUILTIN_AI_ACTIONS[0].2);
+    }
+
+    #[test]
+    fn existing_install_gets_temperatures_once_and_rewording_keeps_menu_order() {
+        // Simulate a pre-2026-12 database: no temperature column, the grammar
+        // row on its revamp-era text in a user-chosen menu slot, and a
+        // user-edited summarize row.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute(
+            "CREATE TABLE ai_actions (id TEXT PRIMARY KEY, name TEXT NOT NULL, \
+             prompt_template TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0, \
+             builtin INTEGER NOT NULL DEFAULT 0)",
+            [],
+        )
+        .unwrap();
+        let (gid, gold, gnew) = crate::domain::models::REWORDED_AI_ACTIONS[0];
+        conn.execute(
+            "INSERT INTO ai_actions VALUES (?1, 'Grammar check', ?2, 7, 1)",
+            params![gid, gold],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO ai_actions VALUES ('ai-summarize', 'Summarize', 'my own summary prompt {clipboard}', 3, 1)",
+            [],
+        )
+        .unwrap();
+        let db = Db {
+            conn: Mutex::new(conn),
+            crypto: OnceLock::new(),
+            settings_cache: Mutex::new(None),
+        };
+        db.run_migrations().unwrap();
+        let g = db.get_ai_action(gid).unwrap().unwrap();
+        assert_eq!(g.prompt_template, gnew, "untouched row reworded");
+        assert_eq!(g.sort_order, 7, "rewording must not reset the menu slot");
+        assert_eq!(g.temperature, Some(0.2));
+        let sum = db.get_ai_action("ai-summarize").unwrap().unwrap();
+        assert_eq!(sum.prompt_template, "my own summary prompt {clipboard}", "user edit kept");
+        assert_eq!(sum.temperature, Some(0.3));
+        // A user who later clears the temperature keeps it cleared across launches.
+        db.save_ai_action(&AiAction { temperature: None, ..sum }).unwrap();
+        db.run_migrations().unwrap();
+        assert_eq!(db.get_ai_action("ai-summarize").unwrap().unwrap().temperature, None);
     }
 
     #[test]

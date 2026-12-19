@@ -2,7 +2,7 @@
   // TestPanel — resolve a trigger and preview the expansion (inputform fields are
   // collected first, exactly like the popup flow).
   import { api, errMsg } from "$lib/invoke";
-  import { fieldsOf, defaultsFor, type InputField } from "$lib/macros";
+  import { fieldsOf, defaultsFor, usesAiAction, type InputField } from "$lib/macros";
   import InputFields from "$lib/components/common/InputFields.svelte";
 
   let expanderType = $state<"autotext" | "hotkey">("autotext");
@@ -23,7 +23,8 @@
         expandError = "No phrase matches that trigger.";
         return;
       }
-      const fields = fieldsOf(phrase);
+      const actions = usesAiAction(phrase) ? await api.listAiActions() : [];
+      const fields = fieldsOf(phrase, actions);
       if (fields.length > 0) {
         testFields = fields;
         testInputs = defaultsFor(fields);

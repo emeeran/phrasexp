@@ -58,7 +58,7 @@
   async function save() {
     if (!draft) return;
     // Number inputs yield ""/null when cleared — coerce to the valid range.
-    draft.ai_temperature = Math.min(2, Math.max(0, Number(draft.ai_temperature ?? 1)));
+    draft.ai_temperature = Math.min(2, Math.max(0, Number(draft.ai_temperature ?? 0.3)));
     draft.ai_max_tokens = Math.max(0, Math.trunc(Number(draft.ai_max_tokens ?? 0)));
     await settingsStore.save(draft);
   }
@@ -170,7 +170,7 @@
         </div>
         <div class="row" style="gap:10px">
           <div class="field" style="flex:1">
-            <label for="ai-temp">Temperature <span class="faint">(0 = precise · 2 = creative)</span></label>
+            <label for="ai-temp">Default temperature <span class="faint">(0 = precise · 2 = creative; actions can set their own)</span></label>
             <input
               id="ai-temp"
               type="number"
